@@ -58,6 +58,12 @@ On 9 December 2026, I sent `GET /api/v1/kyc/bvn` to the Dojah sandbox and receiv
 
 The returned identifier differed from my example input, and I omitted the phone field. I’m treating this as evidence of the fields returned in that sandbox response. NIN and selfie liveness are pending.
 
+### Dojah EasyOnboard sandbox session
+
+On 9 December 2026, I checked **EasyOnboard → Verifications** in my Dojah sandbox. The current view showed one session and zero failed sessions. The session showed a creation time of **09:19**, a status of **Successful**, and the reason **Successful Verification**.
+
+I still need to check the Government Data result, which ID path ran, the Liveness result, and webhook delivery to the backend. I have yet to match the phone failure screen to this session.
+
 I would continue with Dojah because it publishes free fixtures and an integration path for both the ID and liveness checks. Smile ID is the alternative if its Biometric KYC is available to my sandbox account and proves both paths with one authoritative verdict. Prembly is worth a spike if its free account enables the face and liveness channels together.
 
 ## Documentation and decision before implementation
