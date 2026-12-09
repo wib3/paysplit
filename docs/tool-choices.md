@@ -68,7 +68,15 @@ On 9 December 2026, I checked **EasyOnboard → Verifications** in my Dojah sand
 | 11:30 | Ongoing | — |
 | 11:31 | Failed | Liveness check failed |
 
-I opened the 09:19 session and saw an overall status of **Successful** with **Automatic** review. Government Data displayed a NIN result, and Liveness displayed a face capture. I still need a separate liveness verdict or score for that session. The selfie explanation for the 11:31 liveness failure was truncated.
+I opened the 09:19 session and saw an overall status of **Successful** with **Automatic** review. Government Data displayed a NIN result. Liveness was enabled, and its view displayed a face capture. The expanded **Timeline** showed these events in order.
+
+1. `verification type nin selected`
+2. `government-data step completed`
+3. `selfie step completed`
+4. `verification successful`
+5. `verification ended`
+
+I recorded a successful provider-hosted Nigerian NIN and selfie workflow based on the overall verdict and completed steps. A separate liveness verdict or score is unverified. The selfie explanation for the 11:31 liveness failure was truncated.
 
 When I expanded **WEBHOOK** in the 09:19 session, I saw **Failed**, a last-sent field and the **Resend Webhook** action. The HTTP status, failure cause and PaySplit’s receipt of the event are unverified. Once I deploy and configure a PaySplit sandbox HTTPS receiver, I’ll resend the event and verify that the receiver authenticates it and processes repeat deliveries only once.
 
