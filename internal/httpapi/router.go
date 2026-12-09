@@ -1,0 +1,128 @@
+package httpapi
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+)
+
+// DBPinger is the only database behavior needed by the readiness endpoint.
+type DBPinger interface {
+	Ping(context.Context) error
+}
+
+// NewRouter builds the provider-independent HTTP surface. Product routes are
+// intentionally omitted until the API contract is confirmed.
+func NewRouter(db DBPinger, logger *slog.Logger) http.Handler {
+	if logger == nil {
+		logger = slog.New(slog.NewJSONHandler(discardWriter{}, nil))
+	}
+
+	r := chi.NewRouter()
+	r.Use(requestIDMiddleware)
+	r.Use(recoveryMiddleware(logger))
+	r.Get("/health", healthHandler)
+	r.Get("/ready", readyHandler(db, logger))
+	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "route not found", requestID(r.Context()))
+	})
+	r.MethodNotAllowed(func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed", requestID(r.Context()))
+	})
+	return r
+}
+
+func healthHandler(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func readyHandler(db DBPinger, logger *slog.Logger) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if db == nil {
+			writeError(w, http.StatusServiceUnavailable, "NOT_READY", "database unavailable", requestID(r.Context()))
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		defer cancel()
+		if err := db.Ping(ctx); err != nil {
+			logger.ErrorContext(r.Context(), "readiness database ping failed", "request_id", requestID(r.Context()))
+			writeError(w, http.StatusServiceUnavailable, "NOT_READY", "database unavailable", requestID(r.Context()))
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+	}
+}
+
+type errorEnvelope struct {
+	Error errorBody `json:"error"`
+}
+
+type errorBody struct {
+	Code      string `json:"code"`
+	Message   string `json:"message"`
+	RequestID string `json:"request_id"`
+}
+
+func writeError(w http.ResponseWriter, status int, code, message, requestID string) {
+	writeJSON(w, status, errorEnvelope{Error: errorBody{
+		Code:      code,
+		Message:   message,
+		RequestID: requestID,
+	}})
+}
+
+func writeJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+type requestIDKey struct{}
+
+func requestID(ctx context.Context) string {
+	value, _ := ctx.Value(requestIDKey{}).(string)
+	return value
+}
+
+func requestIDMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		id := newRequestID()
+		w.Header().Set("X-Request-ID", id)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestIDKey{}, id)))
+	})
+}
+
+func newRequestID() string {
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err == nil {
+		return hex.EncodeToString(raw[:])
+	}
+	return time.Now().UTC().Format("20060102T150405.000000000")
+}
+
+func recoveryMiddleware(logger *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			defer func() {
+				if recovered := recover(); recovered != nil {
+					logger.ErrorContext(r.Context(), "http handler panic", "request_id", requestID(r.Context()))
+					writeError(w, http.StatusInternalServerError, "INTERNAL", "internal server error", requestID(r.Context()))
+				}
+			}()
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// discardWriter avoids a nil logger silently falling back to the process-wide
+// default logger, which may emit non-JSON output.
+type discardWriter struct{}
+
+func (discardWriter) Write(p []byte) (int, error) { return len(p), nil }

@@ -6,7 +6,25 @@ Project author: **Wealth Ibe**.
 
 The salary package takes confirmed, available NGN receipts and authorized rule snapshots. It posts each receipt once, allocates Wallet balances and creates beneficiary reservations. A confirmed payout result settles or releases the reservation in the ledger.
 
-Run the allocation tests with Go 1.26 or newer.
+## API foundation
+
+The first HTTP milestone exposes liveness and database-readiness checks only; product routes and provider callbacks are not implemented yet.
+
+- `GET /health` reports whether the process is serving.
+- `GET /ready` pings PostgreSQL and returns 503 if the database is unavailable.
+- Responses include a generated `X-Request-ID`; error responses use the shared JSON envelope.
+
+Run locally with Go 1.26+ and PostgreSQL:
+
+```sh
+cp .env.example .env
+set -a && . ./.env && set +a
+go run ./cmd/api
+```
+
+Then check `http://localhost:8080/health` and `http://localhost:8080/ready`. The API currently does not run migrations on startup; apply the Goose migration separately when you need the salary tables.
+
+Run the allocation and API tests with Go 1.26 or newer.
 
 ```sh
 go test ./...
