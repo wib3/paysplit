@@ -44,6 +44,15 @@ For any option, I would start with migrations, deterministic allocation tests an
 
 I would choose the payment rail after proving one chain in a free account: dedicated account → simulated NGN credit → authenticated callback → confirmed spendable funds → beneficiary payout → status and balance reconciliation. Flutterwave has clearer public test-payout documentation. Paystack’s transfer lookup by reference is useful if the submission response is lost. Support for the simulated credit and payout funding decides between them.
 
+### Squad
+
+- **Sandbox-tested.** On 9 December 2026, I recorded two Squad sandbox virtual-account payments of ₦10,000 each. Each payment incurred a ₦25 fee and settled at ₦9,975. Total net settlement was ₦19,950.
+- **Sandbox-tested.** I queried the sandbox customer transaction history and received HTTP 200 with two NGN credits to the same static virtual account. The reported gross, fee and net amounts matched the settlement figures above. Both entries showed `merchant_settlement_date` as `null`.
+- **Sandbox-tested.** After checking those settlements, I called `GET /merchant/balance?currency_id=NGN` in the Squad sandbox. It returned HTTP 200 with an NGN ledger balance of ₦0.
+- **Sandbox-tested.** I checked the sandbox Settlement page, where the ₦19,950 batch showed **PaySplit** as the destination label and Available Balance of ₦0. The Bank Account tile prompted me to complete KYC to add bank details.
+- **Sandbox-tested.** I called `GET /virtual-account/merchant/accounts`. It returned HTTP 200, and the virtual account record showed a populated `beneficiary_account`. Squad documents that field as the configured bank destination. [Squad virtual account API](https://docs.squadco.com/Virtual-accounts/api-specifications/)
+- **Unverified.** Squad transfers draw from its ledger. I still need to trace the posted settlement credit, confirm whether those proceeds can fund a payout, and verify a test beneficiary transfer. [Squad transfer API](https://docs.squadco.com/Transfer-API/transfer-apis/)
+
 ## Nigeria verification
 
 | Provider | Documented | Unverified in the free account |
