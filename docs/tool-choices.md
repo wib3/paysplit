@@ -44,6 +44,11 @@ For any option, I would start with migrations, deterministic allocation tests an
 
 I would choose the payment rail after proving one chain in a free account: dedicated account → simulated NGN credit → authenticated callback → confirmed spendable funds → beneficiary payout → status and balance reconciliation. Flutterwave has clearer public test-payout documentation. Paystack’s transfer lookup by reference is useful if the submission response is lost. Support for the simulated credit and payout funding decides between them.
 
+### Squad
+
+- **Sandbox-tested.** On 9 December 2026, I recorded two Squad sandbox virtual-account payments of ₦10,000 each. Each payment incurred a ₦25 fee and settled at ₦9,975. Total net settlement was ₦19,950.
+- **Unverified.** I still need to verify that the settled funds are available for payout and complete a test transfer to a beneficiary using those proceeds.
+
 ## Nigeria verification
 
 | Provider | Documented | Unverified in the free account |
