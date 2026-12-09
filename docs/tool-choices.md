@@ -48,6 +48,7 @@ I would choose the payment rail after proving one chain in a free account: dedic
 
 - **Sandbox-tested.** On 9 December 2026, I recorded two Squad sandbox virtual-account payments of ₦10,000 each. Each payment incurred a ₦25 fee and settled at ₦9,975. Total net settlement was ₦19,950.
 - **Sandbox-tested.** After checking those settlements, I called `GET /merchant/balance?currency_id=NGN` in the Squad sandbox. It returned HTTP 200 with an NGN ledger balance of ₦0.
+- **Sandbox-tested.** I checked the sandbox Settlement page, where the ₦19,950 batch showed **PaySplit** as the destination label and Available Balance of ₦0. The Bank Account tile prompted me to complete KYC to add bank details.
 - **Unverified.** Squad transfers draw from its ledger. I still need to trace the settlement destination, confirm whether those proceeds can fund a payout, and verify a test beneficiary transfer. [Squad transfer API](https://docs.squadco.com/Transfer-API/transfer-apis/)
 
 ## Nigeria verification
