@@ -56,7 +56,7 @@ I would choose the payment rail after proving one chain in a free account: dedic
 
 On 9 December 2026, I sent `GET /api/v1/kyc/bvn` to the Dojah sandbox and received HTTP 200. The response reported a confidence of `100` for both the first-name and last-name matches, and a date-of-birth status of `true`.
 
-The returned identifier differed from my example input, and I omitted the phone field. I’m treating this as evidence of the fields returned in that sandbox response. A NIN result and a successful selfie liveness result are pending.
+The returned identifier differed from my example input, and I omitted the phone field. I’m treating this as evidence of the fields returned in that sandbox response.
 
 ### Dojah EasyOnboard sandbox sessions
 
@@ -68,7 +68,9 @@ On 9 December 2026, I checked **EasyOnboard → Verifications** in my Dojah sand
 | 11:30 | Ongoing | — |
 | 11:31 | Failed | Liveness check failed |
 
-The selfie explanation for the 11:31 liveness failure was truncated in the dashboard. I still need to check the Government Data and Liveness step results for the 09:19 session and confirm which ID path ran. I also need to verify a successful liveness result and PaySplit’s receipt and handling of the provider callback.
+I opened the 09:19 session and saw an overall status of **Successful** with **Automatic** review. Government Data displayed a NIN result, and Liveness displayed a face capture. I still need a separate liveness verdict or score for that session. The selfie explanation for the 11:31 liveness failure was truncated.
+
+When I expanded **WEBHOOK** in the 09:19 session, I saw **Failed**, a last-sent field and the **Resend Webhook** action. The HTTP status, failure cause and PaySplit’s receipt of the event are unverified. Once I deploy and configure a PaySplit sandbox HTTPS receiver, I’ll resend the event and verify that the receiver authenticates it and processes repeat deliveries only once.
 
 I would continue with Dojah because it publishes free fixtures and an integration path for both the ID and liveness checks. Smile ID is the alternative if its Biometric KYC is available to my sandbox account and proves both paths with one authoritative verdict. Prembly is worth a spike if its free account enables the face and liveness channels together.
 
