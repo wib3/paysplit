@@ -47,6 +47,7 @@ I would choose the payment rail after proving one chain in a free account: dedic
 ### Squad
 
 - **Sandbox-tested.** On 9 December 2026, I recorded two Squad sandbox virtual-account payments of ₦10,000 each. Each payment incurred a ₦25 fee and settled at ₦9,975. Total net settlement was ₦19,950.
+- **Sandbox-tested.** I queried the sandbox customer transaction history and received HTTP 200 with two NGN credits to the same static virtual account. The reported gross, fee and net amounts matched the settlement figures above. Both entries showed `merchant_settlement_date` as `null`.
 - **Sandbox-tested.** After checking those settlements, I called `GET /merchant/balance?currency_id=NGN` in the Squad sandbox. It returned HTTP 200 with an NGN ledger balance of ₦0.
 - **Sandbox-tested.** I checked the sandbox Settlement page, where the ₦19,950 batch showed **PaySplit** as the destination label and Available Balance of ₦0. The Bank Account tile prompted me to complete KYC to add bank details.
 - **Sandbox-tested.** I called `GET /virtual-account/merchant/accounts`. It returned HTTP 200, and the virtual account record showed a populated `beneficiary_account`. Squad documents that field as the configured bank destination. [Squad virtual account API](https://docs.squadco.com/Virtual-accounts/api-specifications/)
