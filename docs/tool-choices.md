@@ -5,7 +5,7 @@ Project author: **Wealth Ibe**. Sources checked on **9 December 2026**.
 I’m choosing a stack for the three-day backend assessment. Each option uses PostgreSQL for the ledger, unique constraints and durable jobs. The stack and provider choices are open for review.
 
 - **Documented** means I could confirm the capability or limit in an official public source.
-- **Sandbox-tested** requires a dated result from my own free test account, with provider environment and API version, a redacted reference, and the observed result. This evidence is pending for all providers.
+- **Sandbox-tested** records a dated observation from my own free test account. I include the provider environment, endpoint and result with identifiers and credentials removed.
 - **Unverified** marks access, cost or behavior that I still need to confirm. The providers’ synthetic fixtures exercise their real test APIs.
 
 ## Application stack
@@ -52,11 +52,39 @@ I would choose the payment rail after proving one chain in a free account: dedic
 | **Smile ID** | Biometric KYC lists Nigerian BVN and NIN V2, checks identity and matches a live person to the ID photo, and delivers its verdict asynchronously. Sandbox docs list Nigeria fixtures. The webhook guide describes signature validation. The public pricing route leads to a sales inquiry. [Nigeria coverage](https://docs.usesmileid.com/id-coverage/verify-with-id-number/nigeria) · [Biometric KYC](https://docs.usesmileid.com/products/onboarding-with-biometrics/biometric-kyc) · [Sandbox](https://docs.usesmileid.com/developer-resources/essentials/testing-in-sandbox) · [Webhook verification](https://docs.usesmileid.com/developer-resources/essentials/verification-webhooks/receive-webhooks/configure-your-webhook-server) · [Pricing inquiry](https://smile.id/talk-to-an-expert) | Confirm signup gives access to Biometric KYC for both identities and synthetic liveness results at zero cost. Check callback recovery, the intended SDK and any account quotas or onboarding review. |
 | **Prembly** | Documents BVN-with-Face and NIN-with-Face, separate passive liveness, and an SDK for active capture. It documents signed webhooks and says sandbox checks are uncharged and have a separate callback URL. Its public pricing page did not establish a quota for this combination. [Biometric channels](https://docs.prembly.com/guides/products/biometrics/channels) · [Sandbox changelog, 26 November 2026](https://docs.prembly.com/changelog/2026-11-26-account-and-settings) · [Webhook verification](https://docs.prembly.com/guides/developers/webhooks/verifying) · [Pricing](https://www.prembly.com/pricing) | Confirm access to both Nigerian face matches and liveness in one test onboarding flow. Check approval requirements, any required minimum credit, retry and failure fixtures, and a verified callback or authenticated lookup. |
 
-I would test Dojah first because it publishes the free fixtures and an integration path for both the ID and liveness checks. Smile ID is the alternative if its Biometric KYC is available to my sandbox account and proves both paths with one authoritative verdict. Prembly is worth a spike if its free account enables the face and liveness channels together.
+### Dojah BVN sandbox result
+
+On 9 December 2026, I sent `GET /api/v1/kyc/bvn` to the Dojah sandbox and received HTTP 200. The response reported a confidence of `100` for both the first-name and last-name matches, and a date-of-birth status of `true`.
+
+The returned identifier differed from my example input, and I omitted the phone field. I’m treating this as evidence of the fields returned in that sandbox response.
+
+### Dojah EasyOnboard sandbox sessions
+
+On 9 December 2026, I checked **EasyOnboard → Verifications** in my Dojah sandbox. The updated view showed three distinct sessions with these creation times and results.
+
+| Created | Status | Reason shown |
+| --- | --- | --- |
+| 09:19 | Successful | Successful Verification |
+| 11:30 | Ongoing | — |
+| 11:31 | Failed | Liveness check failed |
+
+I opened the 09:19 session and saw an overall status of **Successful** with **Automatic** review. Government Data displayed a NIN result. Liveness was enabled, and its view displayed a face capture. The expanded **Timeline** showed these events in order.
+
+1. `verification type nin selected`
+2. `government-data step completed`
+3. `selfie step completed`
+4. `verification successful`
+5. `verification ended`
+
+I recorded a successful provider-hosted Nigerian NIN and selfie workflow based on the overall verdict and completed steps. A separate liveness verdict or score is unverified. The selfie explanation for the 11:31 liveness failure was truncated.
+
+When I expanded **WEBHOOK** in the 09:19 session, I saw **Failed**, a last-sent field and the **Resend Webhook** action. The HTTP status, failure cause and PaySplit’s receipt of the event are unverified. Once I deploy and configure a PaySplit sandbox HTTPS receiver, I’ll resend the event and verify that the receiver authenticates it and processes repeat deliveries only once.
+
+I would continue with Dojah because it publishes free fixtures and an integration path for both the ID and liveness checks. Smile ID is the alternative if its Biometric KYC is available to my sandbox account and proves both paths with one authoritative verdict. Prembly is worth a spike if its free account enables the face and liveness channels together.
 
 ## Documentation and decision before implementation
 
 - I use GitHub Markdown and Mermaid for design review and put reproduction evidence and check results on the issue and PR. [GitHub diagram support](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams)
 - I would version a reviewed OpenAPI 3.1 YAML file as the contract, lint it with Redocly CLI and use Swagger UI to exercise it. Use the issued canonical contract when available. I would include short curl examples with synthetic IDs and redact credentials in evidence. [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html) · [Redocly lint](https://redocly.com/docs/cli/commands/lint) · [Swagger UI](https://github.com/swagger-api/swagger-ui) · [curl reference](https://curl.se/docs/manpage.html)
 
-My provisional choice is **FastAPI, SQLAlchemy, Alembic and pytest**, using **Supabase Auth, PostgreSQL and Cron**, a **Render** test deployment and **Brevo** if sender approval fits the timebox. I would use a Mailtrap test inbox if capture is sufficient for the review. I would test **Dojah** and **Flutterwave** first, with **Smile ID** and **Paystack** as the corresponding alternatives. The three stack options and provider choices are for review before implementation starts.
+My provisional choice is **FastAPI, SQLAlchemy, Alembic and pytest**, using **Supabase Auth, PostgreSQL and Cron**, a **Render** test deployment and **Brevo** if sender approval fits the timebox. I would use a Mailtrap test inbox if capture is sufficient for the review. I would continue testing **Dojah** for verification and start with **Flutterwave** for payments, with **Smile ID** and **Paystack** as the corresponding alternatives. The three stack options and provider choices are for review before implementation starts.
