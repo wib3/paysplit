@@ -2,7 +2,7 @@
 
 Project author: **Wealth Ibe**. Sources checked on **9 December 2026**.
 
-I’m choosing a stack for the three-day backend assessment. Each option uses PostgreSQL for the ledger, unique constraints and durable jobs. The stack and provider choices are open for review.
+I chose Go for the three-day backend assessment. Each stack option uses PostgreSQL for the ledger, unique constraints and durable jobs. The provider and deployment choices are open for review.
 
 - **Documented** means I could confirm the capability or limit in an official public source.
 - **Sandbox-tested** records a dated observation from my own free test account. I include the provider environment, endpoint and result with identifiers and credentials removed.
@@ -87,4 +87,4 @@ I would continue with Dojah because it publishes free fixtures and an integratio
 - I use GitHub Markdown and Mermaid for design review and put reproduction evidence and check results on the issue and PR. [GitHub diagram support](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams)
 - I would version a reviewed OpenAPI 3.1 YAML file as the contract, lint it with Redocly CLI and use Swagger UI to exercise it. Use the issued canonical contract when available. I would include short curl examples with synthetic IDs and redact credentials in evidence. [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html) · [Redocly lint](https://redocly.com/docs/cli/commands/lint) · [Swagger UI](https://github.com/swagger-api/swagger-ui) · [curl reference](https://curl.se/docs/manpage.html)
 
-My provisional choice is **FastAPI, SQLAlchemy, Alembic and pytest**, using **Supabase Auth, PostgreSQL and Cron**, a **Render** test deployment and **Brevo** if sender approval fits the timebox. I would use a Mailtrap test inbox if capture is sufficient for the review. I would continue testing **Dojah** for verification and start with **Flutterwave** for payments, with **Smile ID** and **Paystack** as the corresponding alternatives. The three stack options and provider choices are for review before implementation starts.
+I chose **Go, chi, pgx, goose and PostgreSQL** for PaySplit. I have used Go with chi, pgx and PostgreSQL for APIs before, and I want explicit SQL for the ledger transactions. I’m considering **Supabase Auth and Cron**, a **Render** test deployment and **Brevo** if sender approval fits the timebox. I would use a Mailtrap test inbox if capture is sufficient for the review. I would continue testing **Dojah** for verification and start with **Flutterwave** for payments, with **Smile ID** and **Paystack** as the corresponding alternatives.

@@ -2,6 +2,22 @@
 
 Project author: **Wealth Ibe**.
 
+## Go split engine and ledger
+
+The salary package takes confirmed, available NGN receipts and authorized rule snapshots. It posts each receipt once, allocates Wallet balances and creates beneficiary reservations. A confirmed payout result settles or releases the reservation in the ledger.
+
+Run the allocation tests with Go 1.26 or newer.
+
+```sh
+go test ./...
+```
+
+Set `PAYSPLIT_TEST_DATABASE_URL` to a disposable PostgreSQL database with permission to create schemas. The integration tests apply the Goose migration in a temporary schema and remove it after the test.
+
+```sh
+PAYSPLIT_TEST_DATABASE_URL='postgres://localhost:5432/paysplit_test?sslmode=disable' go test -race -count=1 ./...
+```
+
 ## Git workflow
 
 1. I start with a GitHub issue that says what I’m changing and how I’ll check it. I reuse the issue if one already covers the work.
