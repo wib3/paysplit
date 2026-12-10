@@ -1,0 +1,159 @@
+openapi: 3.1.0
+info:
+  title: PaySplit API
+  version: 0.1.0
+  description: API foundation and the operator check for a Squad sandbox pay-in.
+  contact:
+    name: Wealth Ibe
+servers:
+  - url: http://localhost:8080
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Check HTTP liveness
+      security: []
+      responses:
+        '200':
+          description: The HTTP process is serving.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: ok
+  /ready:
+    get:
+      operationId: getReadiness
+      summary: Check PostgreSQL readiness
+      security: []
+      responses:
+        '200':
+          description: PostgreSQL responded.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    const: ready
+        '503':
+          $ref: '#/components/responses/ApiError'
+  /v1/sandbox/squad/pay-in-check:
+    post:
+      operationId: checkSquadSandboxPayIn
+      summary: Check a Squad sandbox pay-in by transaction reference
+      description: >
+        This read-only test-mode route checks a credit for the configured sandbox
+        customer and the merchant-wide NGN ledger balance. A receipt-specific
+        credit is required to establish funds availability.
+      security:
+        - operatorBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reference]
+              properties:
+                reference:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  pattern: '^[!-~]+$'
+                  example: EXAMPLE_TEST_REFERENCE
+      responses:
+        '200':
+          description: The credit was verified. The funding status describes the outstanding evidence.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayInCheck'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        '413':
+          $ref: '#/components/responses/ApiError'
+        '415':
+          $ref: '#/components/responses/ApiError'
+        '502':
+          $ref: '#/components/responses/ApiError'
+components:
+  securitySchemes:
+    operatorBearer:
+      type: http
+      scheme: bearer
+      description: The separately configured PaySplit sandbox operator token.
+  responses:
+    ApiError:
+      description: A structured API error with a request ID.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, request_id]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            request_id:
+              type: string
+    PayInCheck:
+      type: object
+      required:
+        - provider
+        - environment
+        - currency
+        - principal_kobo
+        - fee_kobo
+        - net_kobo
+        - merchant_settlement_reported
+        - ledger_balance_kobo
+        - payout_funding_status
+      properties:
+        provider:
+          const: squad
+        environment:
+          const: sandbox
+        currency:
+          const: NGN
+        principal_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        fee_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        net_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        merchant_settlement_reported:
+          type: boolean
+        ledger_balance_kobo:
+          type: string
+          pattern: '^-?[0-9]+$'
+          description: Merchant-wide ledger balance in kobo.
+        payout_funding_status:
+          type: string
+          enum:
+            - insufficient_ledger_balance
+            - merchant_settlement_unreported
+            - receipt_ledger_credit_unverified
+    KoboAmount:
+      type: string
+      pattern: '^[0-9]+$'
+      description: An exact, nonnegative integer amount in kobo.

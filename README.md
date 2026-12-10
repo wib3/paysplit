@@ -8,7 +8,7 @@ The salary package takes confirmed, available NGN receipts and authorized rule s
 
 ## API foundation
 
-The first HTTP milestone exposes liveness and database-readiness checks only; product routes and provider callbacks are not implemented yet.
+The HTTP API exposes liveness and database-readiness checks, plus an opt-in Squad sandbox pay-in check.
 
 - `GET /health` reports whether the process is serving.
 - `GET /ready` pings PostgreSQL and returns 503 if the database is unavailable.
@@ -35,6 +35,24 @@ Set `PAYSPLIT_TEST_DATABASE_URL` to a disposable PostgreSQL database with permis
 ```sh
 PAYSPLIT_TEST_DATABASE_URL='postgres://localhost:5432/paysplit_test?sslmode=disable' go test -race -count=1 ./...
 ```
+
+## Check a Squad sandbox salary pay-in
+
+I use this test-mode API to check a Squad virtual-account credit and the merchant’s NGN ledger balance before making a salary receipt available to the split engine.
+
+In your local `.env`, set `ENV=test`. Set `SQUAD_TEST_SECRET_KEY` and `SQUAD_TEST_CUSTOMER_ID` for your Squad test customer. Set `SQUAD_PAY_IN_CHECK_TOKEN` to a separate operator token generated with `openssl rand -hex 32`. Load `.env` in both terminals, start the API with `go run ./cmd/api`, and replace `EXAMPLE_TEST_REFERENCE` below with the reference from Squad’s sandbox transaction history.
+
+```sh
+curl --silent --show-error --fail-with-body \
+  -H "Authorization: Bearer ${SQUAD_PAY_IN_CHECK_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  --data '{"reference":"EXAMPLE_TEST_REFERENCE"}' \
+  http://localhost:8080/v1/sandbox/squad/pay-in-check
+```
+
+An HTTP `200` means Squad reported a matching confirmed credit. The response includes the gross, fee and net amount in kobo, the presence of a merchant settlement date, and the current merchant-wide ledger balance. `insufficient_ledger_balance` means the ledger balance is below this receipt’s net amount. A posted settlement date and enough merchant balance still require evidence that the receipt funded the ledger. [Squad customer transactions](https://docs.squadco.com/Virtual-accounts/api-specifications/) · [Squad ledger balance](https://docs.squadco.com/Transfer-API/ledger-balance/)
+
+The [OpenAPI 3.1 file](docs/openapi.yaml) describes the HTTP endpoints.
 
 ## Git workflow
 
