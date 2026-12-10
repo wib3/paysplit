@@ -15,6 +15,7 @@ import (
 
 	"github.com/wib3/paysplit/internal/config"
 	"github.com/wib3/paysplit/internal/httpapi"
+	"github.com/wib3/paysplit/internal/squad"
 )
 
 func main() {
@@ -38,9 +39,16 @@ func run() error {
 	}
 	defer pool.Close()
 
+	options := httpapi.RouterOptions{}
+	if cfg.SquadTestSecretKey != "" {
+		options.SquadPayInCheck = httpapi.SquadPayInCheckOptions{
+			Checker: squad.NewSandboxClient(cfg.SquadTestSecretKey, cfg.SquadTestCustomerID),
+			Token:   cfg.SquadPayInCheckToken,
+		}
+	}
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewRouter(pool, logger),
+		Handler:           httpapi.NewRouterWithOptions(pool, logger, options),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,
