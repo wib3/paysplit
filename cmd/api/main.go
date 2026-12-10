@@ -17,6 +17,7 @@ import (
 	"github.com/wib3/paysplit/internal/config"
 	"github.com/wib3/paysplit/internal/httpapi"
 	"github.com/wib3/paysplit/internal/kyc"
+	"github.com/wib3/paysplit/internal/squad"
 )
 
 func main() {
@@ -50,23 +51,31 @@ func run() error {
 		}
 	}
 
+	kycStore := kyc.NewPostgresStore(pool)
+	options := httpapi.RouterOptions{
+		Dojah: httpapi.DojahWebhookOptions{
+			Secret:      cfg.DojahWebhookSecret,
+			Environment: cfg.DojahEnvironment,
+			Recorder:    kycStore,
+		},
+		KYCSession: httpapi.KYCSessionOptions{
+			Verifier:    tokenVerifier,
+			Registrar:   kycStore,
+			Environment: cfg.DojahEnvironment,
+			AppID:       cfg.DojahAppID,
+			PublicKey:   cfg.DojahPublicKey,
+			WidgetID:    cfg.DojahWidgetID,
+		},
+	}
+	if cfg.SquadTestSecretKey != "" {
+		options.SquadPayInCheck = httpapi.SquadPayInCheckOptions{
+			Checker: squad.NewSandboxClient(cfg.SquadTestSecretKey, cfg.SquadTestCustomerID),
+			Token:   cfg.SquadPayInCheckToken,
+		}
+	}
 	server := &http.Server{
-		Addr: ":" + cfg.Port,
-		Handler: httpapi.NewRouterWithOptions(pool, logger, httpapi.RouterOptions{
-			Dojah: httpapi.DojahWebhookOptions{
-				Secret:      cfg.DojahWebhookSecret,
-				Environment: cfg.DojahEnvironment,
-				Recorder:    kyc.NewPostgresStore(pool),
-			},
-			KYCSession: httpapi.KYCSessionOptions{
-				Verifier:    tokenVerifier,
-				Registrar:   kyc.NewPostgresStore(pool),
-				Environment: cfg.DojahEnvironment,
-				AppID:       cfg.DojahAppID,
-				PublicKey:   cfg.DojahPublicKey,
-				WidgetID:    cfg.DojahWidgetID,
-			},
-		}),
+		Addr:              ":" + cfg.Port,
+		Handler:           httpapi.NewRouterWithOptions(pool, logger, options),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,

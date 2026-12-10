@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: paysplit-sandbox
+    runtime: go
+    plan: free
+    buildCommand: mkdir -p bin && go build -trimpath -o bin/paysplit ./cmd/api && go build -trimpath -o bin/migrate ./cmd/migrate
+    startCommand: ./bin/migrate && exec ./bin/paysplit
+    healthCheckPath: /ready
+    envVars:
+      - key: GO_VERSION
+        value: "1.26.0"
+      - key: ENV
+        value: test
+      - key: DOJAH_ENVIRONMENT
+        value: sandbox
+      - key: DATABASE_URL
+        fromDatabase:
+          name: paysplit-sandbox-db
+          property: connectionString
+databases:
+  - name: paysplit-sandbox-db
+    databaseName: paysplit
+    user: paysplit
+    plan: free
+    postgresMajorVersion: "16"
+    ipAllowList: []

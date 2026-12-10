@@ -48,6 +48,40 @@ Set `PAYSPLIT_TEST_DATABASE_URL` to a disposable PostgreSQL database with permis
 PAYSPLIT_TEST_DATABASE_URL='postgres://localhost:5432/paysplit_test?sslmode=disable' go test -race -count=1 ./...
 ```
 
+## Check a Squad sandbox salary pay-in
+
+I use this test-mode API to check a Squad virtual-account credit and the merchant’s NGN ledger balance before making a salary receipt available to the split engine.
+
+In your local `.env`, set `ENV=test`. Set `SQUAD_TEST_SECRET_KEY` and `SQUAD_TEST_CUSTOMER_ID` for your Squad test customer. Set `SQUAD_PAY_IN_CHECK_TOKEN` to a separate operator token generated with `openssl rand -hex 32`. Load `.env` in both terminals, start the API with `go run ./cmd/api`, and replace `EXAMPLE_TEST_REFERENCE` below with the reference from Squad’s sandbox transaction history.
+
+```sh
+curl --silent --show-error --fail-with-body \
+  -H "Authorization: Bearer ${SQUAD_PAY_IN_CHECK_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  --data '{"reference":"EXAMPLE_TEST_REFERENCE"}' \
+  http://localhost:8080/v1/sandbox/squad/pay-in-check
+```
+
+An HTTP `200` means Squad reported a matching confirmed credit. The response includes the gross, fee and net amount in kobo, the presence of a merchant settlement date, and the current merchant-wide ledger balance. `insufficient_ledger_balance` means the ledger balance is below this receipt’s net amount. A posted settlement date and enough merchant balance still require evidence that the receipt funded the ledger. [Squad customer transactions](https://docs.squadco.com/Virtual-accounts/api-specifications/) · [Squad ledger balance](https://docs.squadco.com/Transfer-API/ledger-balance/)
+
+The [OpenAPI 3.1 file](docs/openapi.yaml) describes the HTTP endpoints.
+
+## Deploy the sandbox API
+
+I selected Render’s free web service and free PostgreSQL instance for the assessment. The [Blueprint](render.yaml) builds the API and migration binaries, applies the bundled migrations, and then starts the API. Render uses `/ready` for the web service health check. The database accepts private connections on Render. Free web services spin down when idle and free databases expire after 30 days. [Render free plans](https://render.com/docs/free) · [Blueprint reference](https://render.com/docs/blueprint-spec)
+
+Open the [Deploy to Render link](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fwib3%2Fpaysplit%2Ftree%2Fdeploy%2F20-render-sandbox) from a Render account and choose **Apply** with both resources on the **Free** plan. Open the service URL once the deploy is live and run the health and database checks.
+
+```sh
+API_URL='https://your-service.onrender.com'
+curl -fsS "$API_URL/health"
+curl -fsS "$API_URL/ready"
+```
+
+Set optional provider values from `.env.example` in the Render service’s **Environment** settings. Use the Dojah sandbox and test user tokens from the configured Supabase project. Use the Squad test credential and a separate operator token for the pay-in check. Dojah’s callback URL is the HTTPS service URL followed by `/webhooks/dojah`.
+
+For review, start with `/health` and `/ready`, then exercise the configured KYC session and Squad pay-in routes in the [OpenAPI contract](docs/openapi.yaml). Squad reported credits and a zero payout ledger balance for the recorded deposit test. The funded split and beneficiary payout remain unverified. [Sandbox evidence](docs/tool-choices.md#squad)
+
 ## Git workflow
 
 1. I start with a GitHub issue that says what I’m changing and how I’ll check it. I reuse the issue if one already covers the work.

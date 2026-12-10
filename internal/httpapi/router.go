@@ -19,8 +19,9 @@ type DBPinger interface {
 
 // RouterOptions configures provider callbacks without exposing secrets to logs.
 type RouterOptions struct {
-	Dojah      DojahWebhookOptions
-	KYCSession KYCSessionOptions
+	Dojah           DojahWebhookOptions
+	KYCSession      KYCSessionOptions
+	SquadPayInCheck SquadPayInCheckOptions
 }
 
 // NewRouter preserves the provider-independent test and local-development
@@ -41,6 +42,9 @@ func NewRouterWithOptions(db DBPinger, logger *slog.Logger, options RouterOption
 	r.Get("/ready", readyHandler(db, logger))
 	r.Post("/webhooks/dojah", dojahWebhookHandler(options.Dojah, logger))
 	r.Post("/v1/kyc/sessions", kycSessionHandler(options.KYCSession, logger))
+	if options.SquadPayInCheck.Checker != nil && options.SquadPayInCheck.Token != "" {
+		r.Post("/v1/sandbox/squad/pay-in-check", squadPayInCheckHandler(options.SquadPayInCheck, logger))
+	}
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "route not found", requestID(r.Context()))
 	})
