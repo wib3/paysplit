@@ -17,9 +17,20 @@ type DBPinger interface {
 	Ping(context.Context) error
 }
 
-// NewRouter builds the provider-independent HTTP surface. Product routes are
-// intentionally omitted until the API contract is confirmed.
+// RouterOptions configures provider callbacks without exposing secrets to logs.
+type RouterOptions struct {
+	Dojah           DojahWebhookOptions
+	KYCSession      KYCSessionOptions
+	SquadPayInCheck SquadPayInCheckOptions
+}
+
+// NewRouter preserves the provider-independent test and local-development
+// surface. Provider callbacks are enabled through NewRouterWithOptions.
 func NewRouter(db DBPinger, logger *slog.Logger) http.Handler {
+	return NewRouterWithOptions(db, logger, RouterOptions{})
+}
+
+func NewRouterWithOptions(db DBPinger, logger *slog.Logger, options RouterOptions) http.Handler {
 	if logger == nil {
 		logger = slog.New(slog.NewJSONHandler(discardWriter{}, nil))
 	}
@@ -29,6 +40,11 @@ func NewRouter(db DBPinger, logger *slog.Logger) http.Handler {
 	r.Use(recoveryMiddleware(logger))
 	r.Get("/health", healthHandler)
 	r.Get("/ready", readyHandler(db, logger))
+	r.Post("/webhooks/dojah", dojahWebhookHandler(options.Dojah, logger))
+	r.Post("/v1/kyc/sessions", kycSessionHandler(options.KYCSession, logger))
+	if options.SquadPayInCheck.Checker != nil && options.SquadPayInCheck.Token != "" {
+		r.Post("/v1/sandbox/squad/pay-in-check", squadPayInCheckHandler(options.SquadPayInCheck, logger))
+	}
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "route not found", requestID(r.Context()))
 	})

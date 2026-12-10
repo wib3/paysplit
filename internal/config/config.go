@@ -6,14 +6,23 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
-// Config contains non-secret application settings. Secrets and connection strings
-// are never included in String output or startup logs.
+// Config holds runtime settings. Startup logs select only non-secret fields.
 type Config struct {
-	Port        string
-	DatabaseURL string
-	Environment string
+	Port                 string
+	DatabaseURL          string
+	Environment          string
+	DojahWebhookSecret   string
+	DojahEnvironment     string
+	SupabaseURL          string
+	DojahAppID           string
+	DojahPublicKey       string
+	DojahWidgetID        string
+	SquadTestSecretKey   string
+	SquadTestCustomerID  string
+	SquadPayInCheckToken string
 }
 
 // Load reads configuration from the process environment.
@@ -29,15 +38,27 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	}
 
 	cfg := Config{
-		Port:        strings.TrimSpace(getenv("PORT")),
-		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
-		Environment: strings.TrimSpace(getenv("ENV")),
+		Port:                 strings.TrimSpace(getenv("PORT")),
+		DatabaseURL:          strings.TrimSpace(getenv("DATABASE_URL")),
+		Environment:          strings.TrimSpace(getenv("ENV")),
+		DojahWebhookSecret:   strings.TrimSpace(getenv("DOJAH_WEBHOOK_SECRET")),
+		DojahEnvironment:     strings.TrimSpace(getenv("DOJAH_ENVIRONMENT")),
+		SupabaseURL:          strings.TrimSpace(getenv("SUPABASE_URL")),
+		DojahAppID:           strings.TrimSpace(getenv("DOJAH_APP_ID")),
+		DojahPublicKey:       strings.TrimSpace(getenv("DOJAH_PUBLIC_KEY")),
+		DojahWidgetID:        strings.TrimSpace(getenv("DOJAH_WIDGET_ID")),
+		SquadTestSecretKey:   strings.TrimSpace(getenv("SQUAD_TEST_SECRET_KEY")),
+		SquadTestCustomerID:  strings.TrimSpace(getenv("SQUAD_TEST_CUSTOMER_ID")),
+		SquadPayInCheckToken: strings.TrimSpace(getenv("SQUAD_PAY_IN_CHECK_TOKEN")),
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
 	}
 	if cfg.Environment == "" {
 		cfg.Environment = "dev"
+	}
+	if cfg.DojahEnvironment == "" {
+		cfg.DojahEnvironment = "sandbox"
 	}
 
 	var missing []string
@@ -54,10 +75,69 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	if cfg.Environment != "dev" && cfg.Environment != "test" && cfg.Environment != "prod" {
 		return Config{}, fmt.Errorf("ENV must be one of dev, test, or prod")
 	}
+	if cfg.DojahEnvironment != "sandbox" && cfg.DojahEnvironment != "live" {
+		return Config{}, fmt.Errorf("DOJAH_ENVIRONMENT must be sandbox or live")
+	}
 	if err := validateDatabaseURL(cfg.DatabaseURL); err != nil {
 		return Config{}, err
 	}
+	if err := validateKYCSessionSettings(cfg); err != nil {
+		return Config{}, err
+	}
+	if err := validateSquadCheck(cfg); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func validateKYCSessionSettings(cfg Config) error {
+	values := []string{cfg.SupabaseURL, cfg.DojahAppID, cfg.DojahPublicKey, cfg.DojahWidgetID}
+	configured := 0
+	for _, value := range values {
+		if value != "" {
+			configured++
+		}
+	}
+	if configured == 0 {
+		return nil
+	}
+	if configured != len(values) {
+		return fmt.Errorf("SUPABASE_URL, DOJAH_APP_ID, DOJAH_PUBLIC_KEY, and DOJAH_WIDGET_ID must be configured together")
+	}
+	parsed, err := url.Parse(cfg.SupabaseURL)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
+		return fmt.Errorf("SUPABASE_URL must be an HTTPS project origin")
+	}
+	if cfg.DojahEnvironment != "sandbox" {
+		return fmt.Errorf("authenticated Dojah KYC sessions are sandbox-only until production access and pricing are confirmed")
+	}
+	return nil
+}
+
+func validateSquadCheck(cfg Config) error {
+	if cfg.SquadTestSecretKey == "" && cfg.SquadTestCustomerID == "" && cfg.SquadPayInCheckToken == "" {
+		return nil
+	}
+	if cfg.Environment != "test" {
+		return fmt.Errorf("Squad pay-in check requires ENV=test")
+	}
+	if cfg.SquadTestSecretKey == "" || cfg.SquadTestCustomerID == "" || cfg.SquadPayInCheckToken == "" {
+		return fmt.Errorf("set SQUAD_TEST_SECRET_KEY, SQUAD_TEST_CUSTOMER_ID and SQUAD_PAY_IN_CHECK_TOKEN together")
+	}
+	if strings.ContainsFunc(cfg.SquadTestCustomerID, func(ch rune) bool {
+		return !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9')
+	}) {
+		return fmt.Errorf("SQUAD_TEST_CUSTOMER_ID must be alphanumeric")
+	}
+	invalidTokenChar := func(ch rune) bool { return unicode.IsSpace(ch) || unicode.IsControl(ch) }
+	if strings.ContainsFunc(cfg.SquadTestSecretKey, invalidTokenChar) {
+		return fmt.Errorf("SQUAD_TEST_SECRET_KEY contains invalid characters")
+	}
+	if len(cfg.SquadPayInCheckToken) < 32 || cfg.SquadPayInCheckToken == cfg.SquadTestSecretKey ||
+		strings.ContainsFunc(cfg.SquadPayInCheckToken, invalidTokenChar) {
+		return fmt.Errorf("SQUAD_PAY_IN_CHECK_TOKEN must be a separate token of at least 32 characters without spaces")
+	}
+	return nil
 }
 
 func validatePort(port string) error {

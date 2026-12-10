@@ -13,8 +13,11 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/wib3/paysplit/internal/authn"
 	"github.com/wib3/paysplit/internal/config"
 	"github.com/wib3/paysplit/internal/httpapi"
+	"github.com/wib3/paysplit/internal/kyc"
+	"github.com/wib3/paysplit/internal/squad"
 )
 
 func main() {
@@ -38,9 +41,41 @@ func run() error {
 	}
 	defer pool.Close()
 
+	var tokenVerifier httpapi.AccessTokenVerifier
+	if cfg.SupabaseURL != "" {
+		verifyCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		tokenVerifier, err = authn.NewSupabaseVerifier(verifyCtx, cfg.SupabaseURL)
+		cancel()
+		if err != nil {
+			return errors.New("configure Supabase token verification: check SUPABASE_URL and project OpenID settings")
+		}
+	}
+
+	kycStore := kyc.NewPostgresStore(pool)
+	options := httpapi.RouterOptions{
+		Dojah: httpapi.DojahWebhookOptions{
+			Secret:      cfg.DojahWebhookSecret,
+			Environment: cfg.DojahEnvironment,
+			Recorder:    kycStore,
+		},
+		KYCSession: httpapi.KYCSessionOptions{
+			Verifier:    tokenVerifier,
+			Registrar:   kycStore,
+			Environment: cfg.DojahEnvironment,
+			AppID:       cfg.DojahAppID,
+			PublicKey:   cfg.DojahPublicKey,
+			WidgetID:    cfg.DojahWidgetID,
+		},
+	}
+	if cfg.SquadTestSecretKey != "" {
+		options.SquadPayInCheck = httpapi.SquadPayInCheckOptions{
+			Checker: squad.NewSandboxClient(cfg.SquadTestSecretKey, cfg.SquadTestCustomerID),
+			Token:   cfg.SquadPayInCheckToken,
+		}
+	}
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewRouter(pool, logger),
+		Handler:           httpapi.NewRouterWithOptions(pool, logger, options),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,

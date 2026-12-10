@@ -8,11 +8,23 @@ The salary package takes confirmed, available NGN receipts and authorized rule s
 
 ## API foundation
 
-The first HTTP milestone exposes liveness and database-readiness checks only; product routes and provider callbacks are not implemented yet.
-
 - `GET /health` reports whether the process is serving.
 - `GET /ready` pings PostgreSQL and returns 503 if the database is unavailable.
-- Responses include a generated `X-Request-ID`; error responses use the shared JSON envelope.
+- `POST /webhooks/dojah` accepts signed Dojah EasyOnboard (`kyc_widget`) events. It verifies `x-dojah-signature` against the exact raw request bytes using the per-subscription webhook secret, then stores only a digest and minimal status summary. It never logs or stores raw event JSON, identity numbers, or document URLs.
+- `POST /v1/kyc/sessions` requires a Supabase Auth bearer token. The API verifies the token using the Supabase project's OIDC signing keys, takes the user ID from its verified `sub`, creates an opaque reference, and registers that reference to the user before returning widget launch values.
+- The session endpoint returns only the Dojah app ID, public key, published widget ID, and generated `reference_id`. It accepts no user fields and does not send identity data or user metadata to Dojah. The browser/mobile client uses the returned values with Dojah's hosted widget; a client success callback is not an approval.
+- Authenticated KYC-session launch is sandbox-only. Live session configuration is rejected until production access and pricing are confirmed.
+- Dojah events are matched to a trusted, pre-registered PaySplit verification attempt by `reference_id`. Unknown references are held as minimal unmatched events and never create or approve a user.
+- A Dojah `Completed` event only approves when the overall result, Government Data step, and liveness step all pass. Missing, false, or unknown outcomes remain non-approved. Stale nonterminal and duplicate events cannot overwrite a final decision.
+- Responses include a generated `X-Request-ID`; session responses use `Cache-Control: no-store`, and error responses use the shared JSON envelope.
+
+The webhook is disabled until `DOJAH_WEBHOOK_SECRET` is configured. Set `DOJAH_ENVIRONMENT` to `sandbox` or `live` to keep provider environments separate. Keep the subscription secret out of source control and logs. Do not register the Dojah subscription until the endpoint is deployed at a public HTTPS address and the verification-attempt creation flow is ready.
+
+To enable `POST /v1/kyc/sessions`, set `SUPABASE_URL`, `DOJAH_APP_ID`, `DOJAH_PUBLIC_KEY`, and `DOJAH_WIDGET_ID` together. The API discovers the Supabase Auth issuer and verifies access-token signatures and claims with the project's public signing keys; configure Supabase to use asymmetric signing keys. Never provide a Supabase service-role key, Dojah API secret, or webhook secret to the client. The three Dojah widget settings above are intended for client launch. Keep `DOJAH_ENVIRONMENT=sandbox`; the application rejects live session configuration for this milestone.
+
+The client calls `POST /v1/kyc/sessions` with `Authorization: Bearer <Supabase access token>` and an empty body. It then initializes Dojah's published EasyOnboard widget with the returned `app_id`, `public_key`, `widget_id`, and `reference_id`. Do not add a `user_id` or identity details to the request, widget metadata, or logs. The server stores the user/reference association before sending the launch values. Dojah's client callback is only a UI signal; the signed webhook remains authoritative.
+
+The API does not run migrations on startup. Apply the Goose migrations, including `00002_dojah_kyc.sql`, separately before using the webhook. Configure the KYC attempt creation flow to register a unique `reference_id` and its signed-in PaySplit user before opening the hosted flow.
 
 Run locally with Go 1.26+ and PostgreSQL:
 
@@ -22,19 +34,53 @@ set -a && . ./.env && set +a
 go run ./cmd/api
 ```
 
-Then check `http://localhost:8080/health` and `http://localhost:8080/ready`. The API currently does not run migrations on startup; apply the Goose migration separately when you need the salary tables.
+Then check `http://localhost:8080/health` and `http://localhost:8080/ready`.
 
-Run the allocation and API tests with Go 1.26 or newer.
+Run the allocation, webhook, and API tests with Go 1.26 or newer:
 
 ```sh
 go test ./...
 ```
 
-Set `PAYSPLIT_TEST_DATABASE_URL` to a disposable PostgreSQL database with permission to create schemas. The integration tests apply the Goose migration in a temporary schema and remove it after the test.
+Set `PAYSPLIT_TEST_DATABASE_URL` to a disposable PostgreSQL database with permission to create schemas. The integration tests apply all Goose migrations in a temporary schema and remove it after the test.
 
 ```sh
 PAYSPLIT_TEST_DATABASE_URL='postgres://localhost:5432/paysplit_test?sslmode=disable' go test -race -count=1 ./...
 ```
+
+## Check a Squad sandbox salary pay-in
+
+I use this test-mode API to check a Squad virtual-account credit and the merchant’s NGN ledger balance before making a salary receipt available to the split engine.
+
+In your local `.env`, set `ENV=test`. Set `SQUAD_TEST_SECRET_KEY` and `SQUAD_TEST_CUSTOMER_ID` for your Squad test customer. Set `SQUAD_PAY_IN_CHECK_TOKEN` to a separate operator token generated with `openssl rand -hex 32`. Load `.env` in both terminals, start the API with `go run ./cmd/api`, and replace `EXAMPLE_TEST_REFERENCE` below with the reference from Squad’s sandbox transaction history.
+
+```sh
+curl --silent --show-error --fail-with-body \
+  -H "Authorization: Bearer ${SQUAD_PAY_IN_CHECK_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  --data '{"reference":"EXAMPLE_TEST_REFERENCE"}' \
+  http://localhost:8080/v1/sandbox/squad/pay-in-check
+```
+
+An HTTP `200` means Squad reported a matching confirmed credit. The response includes the gross, fee and net amount in kobo, the presence of a merchant settlement date, and the current merchant-wide ledger balance. `insufficient_ledger_balance` means the ledger balance is below this receipt’s net amount. A posted settlement date and enough merchant balance still require evidence that the receipt funded the ledger. [Squad customer transactions](https://docs.squadco.com/Virtual-accounts/api-specifications/) · [Squad ledger balance](https://docs.squadco.com/Transfer-API/ledger-balance/)
+
+The [OpenAPI 3.1 file](docs/openapi.yaml) describes the HTTP endpoints.
+
+## Deploy the sandbox API
+
+I selected Render’s free web service and free PostgreSQL instance for the assessment. The [Blueprint](render.yaml) builds the API and migration binaries, applies the bundled migrations, and then starts the API. Render uses `/ready` for the web service health check. The database accepts private connections on Render. Free web services spin down when idle and free databases expire after 30 days. [Render free plans](https://render.com/docs/free) · [Blueprint reference](https://render.com/docs/blueprint-spec)
+
+Open the [Deploy to Render link](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Fwib3%2Fpaysplit%2Ftree%2Fdeploy%2F20-render-sandbox) from a Render account and choose **Apply** with both resources on the **Free** plan. Open the service URL once the deploy is live and run the health and database checks.
+
+```sh
+API_URL='https://your-service.onrender.com'
+curl -fsS "$API_URL/health"
+curl -fsS "$API_URL/ready"
+```
+
+Set optional provider values from `.env.example` in the Render service’s **Environment** settings. Use the Dojah sandbox and test user tokens from the configured Supabase project. Use the Squad test credential and a separate operator token for the pay-in check. Dojah’s callback URL is the HTTPS service URL followed by `/webhooks/dojah`.
+
+For review, start with `/health` and `/ready`, then exercise the configured KYC session and Squad pay-in routes in the [OpenAPI contract](docs/openapi.yaml). Squad reported credits and a zero payout ledger balance for the recorded deposit test. The funded split and beneficiary payout remain unverified. [Sandbox evidence](docs/tool-choices.md#squad)
 
 ## Git workflow
 
