@@ -6,7 +6,10 @@ info:
   contact:
     name: Wealth Ibe
 servers:
+  - url: https://paysplit-sandbox.onrender.com
+    description: Render sandbox
   - url: http://localhost:8080
+    description: Local development
 paths:
   /health:
     get:
