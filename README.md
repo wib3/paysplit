@@ -2,6 +2,15 @@
 
 Project author: **Wealth Ibe**.
 
+## Live sandbox
+
+I verified the hosted API and PostgreSQL readiness on 10 December 2026. Both checks returned HTTP 200. [Health](https://paysplit-sandbox.onrender.com/health) · [Database readiness](https://paysplit-sandbox.onrender.com/ready) · [OpenAPI 3.1](docs/openapi.yaml)
+
+```sh
+curl -fsS https://paysplit-sandbox.onrender.com/health
+curl -fsS https://paysplit-sandbox.onrender.com/ready
+```
+
 ## Go split engine and ledger
 
 The salary package takes confirmed, available NGN receipts and authorized rule snapshots. It posts each receipt once, allocates Wallet balances and creates beneficiary reservations. A confirmed payout result settles or releases the reservation in the ledger.
