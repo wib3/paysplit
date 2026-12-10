@@ -16,6 +16,10 @@ type Config struct {
 	Environment        string
 	DojahWebhookSecret string
 	DojahEnvironment   string
+	SupabaseURL        string
+	DojahAppID         string
+	DojahPublicKey     string
+	DojahWidgetID      string
 }
 
 // Load reads configuration from the process environment.
@@ -36,6 +40,10 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		Environment:        strings.TrimSpace(getenv("ENV")),
 		DojahWebhookSecret: strings.TrimSpace(getenv("DOJAH_WEBHOOK_SECRET")),
 		DojahEnvironment:   strings.TrimSpace(getenv("DOJAH_ENVIRONMENT")),
+		SupabaseURL:        strings.TrimSpace(getenv("SUPABASE_URL")),
+		DojahAppID:         strings.TrimSpace(getenv("DOJAH_APP_ID")),
+		DojahPublicKey:     strings.TrimSpace(getenv("DOJAH_PUBLIC_KEY")),
+		DojahWidgetID:      strings.TrimSpace(getenv("DOJAH_WIDGET_ID")),
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
@@ -67,7 +75,34 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	if err := validateDatabaseURL(cfg.DatabaseURL); err != nil {
 		return Config{}, err
 	}
+	if err := validateKYCSessionSettings(cfg); err != nil {
+		return Config{}, err
+	}
 	return cfg, nil
+}
+
+func validateKYCSessionSettings(cfg Config) error {
+	values := []string{cfg.SupabaseURL, cfg.DojahAppID, cfg.DojahPublicKey, cfg.DojahWidgetID}
+	configured := 0
+	for _, value := range values {
+		if value != "" {
+			configured++
+		}
+	}
+	if configured == 0 {
+		return nil
+	}
+	if configured != len(values) {
+		return fmt.Errorf("SUPABASE_URL, DOJAH_APP_ID, DOJAH_PUBLIC_KEY, and DOJAH_WIDGET_ID must be configured together")
+	}
+	parsed, err := url.Parse(cfg.SupabaseURL)
+	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
+		return fmt.Errorf("SUPABASE_URL must be an HTTPS project origin")
+	}
+	if cfg.DojahEnvironment != "sandbox" {
+		return fmt.Errorf("authenticated Dojah KYC sessions are sandbox-only until production access and pricing are confirmed")
+	}
+	return nil
 }
 
 func validatePort(port string) error {

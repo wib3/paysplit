@@ -59,3 +59,61 @@ func TestLoadFromRejectsInvalidValues(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadFromReadsSandboxKYCSessionSettings(t *testing.T) {
+	values := map[string]string{
+		"DATABASE_URL":     "postgres://localhost/db",
+		"SUPABASE_URL":     "https://example.supabase.co",
+		"DOJAH_APP_ID":     "public-app-id",
+		"DOJAH_PUBLIC_KEY": "public-widget-key",
+		"DOJAH_WIDGET_ID":  "published-widget-id",
+	}
+	cfg, err := LoadFrom(func(key string) string { return values[key] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.SupabaseURL != values["SUPABASE_URL"] || cfg.DojahAppID != values["DOJAH_APP_ID"] ||
+		cfg.DojahPublicKey != values["DOJAH_PUBLIC_KEY"] || cfg.DojahWidgetID != values["DOJAH_WIDGET_ID"] {
+		t.Fatalf("KYC session settings were not loaded")
+	}
+}
+
+func TestLoadFromRequiresCompleteSandboxSessionConfiguration(t *testing.T) {
+	values := map[string]string{
+		"DATABASE_URL": "postgres://localhost/db",
+		"SUPABASE_URL": "https://example.supabase.co",
+	}
+	_, err := LoadFrom(func(key string) string { return values[key] })
+	if err == nil || !strings.Contains(err.Error(), "DOJAH_WIDGET_ID") {
+		t.Fatalf("error = %v, want complete KYC configuration requirement", err)
+	}
+}
+
+func TestLoadFromDisablesLiveKYCSessionConfiguration(t *testing.T) {
+	values := map[string]string{
+		"DATABASE_URL":      "postgres://localhost/db",
+		"DOJAH_ENVIRONMENT": "live",
+		"SUPABASE_URL":      "https://example.supabase.co",
+		"DOJAH_APP_ID":      "public-app-id",
+		"DOJAH_PUBLIC_KEY":  "public-widget-key",
+		"DOJAH_WIDGET_ID":   "published-widget-id",
+	}
+	_, err := LoadFrom(func(key string) string { return values[key] })
+	if err == nil || !strings.Contains(err.Error(), "sandbox-only") {
+		t.Fatalf("error = %v, want production launch disabled", err)
+	}
+}
+
+func TestLoadFromRejectsNonHTTPSSupabaseURL(t *testing.T) {
+	values := map[string]string{
+		"DATABASE_URL":     "postgres://localhost/db",
+		"SUPABASE_URL":     "http://example.supabase.co",
+		"DOJAH_APP_ID":     "public-app-id",
+		"DOJAH_PUBLIC_KEY": "public-widget-key",
+		"DOJAH_WIDGET_ID":  "published-widget-id",
+	}
+	_, err := LoadFrom(func(key string) string { return values[key] })
+	if err == nil || !strings.Contains(err.Error(), "HTTPS") {
+		t.Fatalf("error = %v, want HTTPS URL requirement", err)
+	}
+}

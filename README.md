@@ -11,11 +11,18 @@ The salary package takes confirmed, available NGN receipts and authorized rule s
 - `GET /health` reports whether the process is serving.
 - `GET /ready` pings PostgreSQL and returns 503 if the database is unavailable.
 - `POST /webhooks/dojah` accepts signed Dojah EasyOnboard (`kyc_widget`) events. It verifies `x-dojah-signature` against the exact raw request bytes using the per-subscription webhook secret, then stores only a digest and minimal status summary. It never logs or stores raw event JSON, identity numbers, or document URLs.
-- Dojah events are matched to a trusted, pre-registered PaySplit verification attempt by `reference_id`. Unknown references are held as minimal unmatched events and never create or approve a user. The application does not yet provide a customer KYC-session creation route; a trusted application flow must call the KYC store's attempt-registration method before launching the hosted widget.
+- `POST /v1/kyc/sessions` requires a Supabase Auth bearer token. The API verifies the token using the Supabase project's OIDC signing keys, takes the user ID from its verified `sub`, creates an opaque reference, and registers that reference to the user before returning widget launch values.
+- The session endpoint returns only the Dojah app ID, public key, published widget ID, and generated `reference_id`. It accepts no user fields and does not send identity data or user metadata to Dojah. The browser/mobile client uses the returned values with Dojah's hosted widget; a client success callback is not an approval.
+- Authenticated KYC-session launch is sandbox-only. Live session configuration is rejected until production access and pricing are confirmed.
+- Dojah events are matched to a trusted, pre-registered PaySplit verification attempt by `reference_id`. Unknown references are held as minimal unmatched events and never create or approve a user.
 - A Dojah `Completed` event only approves when the overall result, Government Data step, and liveness step all pass. Missing, false, or unknown outcomes remain non-approved. Stale nonterminal and duplicate events cannot overwrite a final decision.
-- Responses include a generated `X-Request-ID`; error responses use the shared JSON envelope.
+- Responses include a generated `X-Request-ID`; session responses use `Cache-Control: no-store`, and error responses use the shared JSON envelope.
 
 The webhook is disabled until `DOJAH_WEBHOOK_SECRET` is configured. Set `DOJAH_ENVIRONMENT` to `sandbox` or `live` to keep provider environments separate. Keep the subscription secret out of source control and logs. Do not register the Dojah subscription until the endpoint is deployed at a public HTTPS address and the verification-attempt creation flow is ready.
+
+To enable `POST /v1/kyc/sessions`, set `SUPABASE_URL`, `DOJAH_APP_ID`, `DOJAH_PUBLIC_KEY`, and `DOJAH_WIDGET_ID` together. The API discovers the Supabase Auth issuer and verifies access-token signatures and claims with the project's public signing keys; configure Supabase to use asymmetric signing keys. Never provide a Supabase service-role key, Dojah API secret, or webhook secret to the client. The three Dojah widget settings above are intended for client launch. Keep `DOJAH_ENVIRONMENT=sandbox`; the application rejects live session configuration for this milestone.
+
+The client calls `POST /v1/kyc/sessions` with `Authorization: Bearer <Supabase access token>` and an empty body. It then initializes Dojah's published EasyOnboard widget with the returned `app_id`, `public_key`, `widget_id`, and `reference_id`. Do not add a `user_id` or identity details to the request, widget metadata, or logs. The server stores the user/reference association before sending the launch values. Dojah's client callback is only a UI signal; the signed webhook remains authoritative.
 
 The API does not run migrations on startup. Apply the Goose migrations, including `00002_dojah_kyc.sql`, separately before using the webhook. Configure the KYC attempt creation flow to register a unique `reference_id` and its signed-in PaySplit user before opening the hosted flow.
 

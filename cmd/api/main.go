@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/wib3/paysplit/internal/authn"
 	"github.com/wib3/paysplit/internal/config"
 	"github.com/wib3/paysplit/internal/httpapi"
 	"github.com/wib3/paysplit/internal/kyc"
@@ -39,6 +40,16 @@ func run() error {
 	}
 	defer pool.Close()
 
+	var tokenVerifier httpapi.AccessTokenVerifier
+	if cfg.SupabaseURL != "" {
+		verifyCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		tokenVerifier, err = authn.NewSupabaseVerifier(verifyCtx, cfg.SupabaseURL)
+		cancel()
+		if err != nil {
+			return errors.New("configure Supabase token verification: check SUPABASE_URL and project OpenID settings")
+		}
+	}
+
 	server := &http.Server{
 		Addr: ":" + cfg.Port,
 		Handler: httpapi.NewRouterWithOptions(pool, logger, httpapi.RouterOptions{
@@ -46,6 +57,14 @@ func run() error {
 				Secret:      cfg.DojahWebhookSecret,
 				Environment: cfg.DojahEnvironment,
 				Recorder:    kyc.NewPostgresStore(pool),
+			},
+			KYCSession: httpapi.KYCSessionOptions{
+				Verifier:    tokenVerifier,
+				Registrar:   kyc.NewPostgresStore(pool),
+				Environment: cfg.DojahEnvironment,
+				AppID:       cfg.DojahAppID,
+				PublicKey:   cfg.DojahPublicKey,
+				WidgetID:    cfg.DojahWidgetID,
 			},
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
