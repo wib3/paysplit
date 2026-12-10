@@ -11,9 +11,11 @@ import (
 // Config contains non-secret application settings. Secrets and connection strings
 // are never included in String output or startup logs.
 type Config struct {
-	Port        string
-	DatabaseURL string
-	Environment string
+	Port               string
+	DatabaseURL        string
+	Environment        string
+	DojahWebhookSecret string
+	DojahEnvironment   string
 }
 
 // Load reads configuration from the process environment.
@@ -29,15 +31,20 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	}
 
 	cfg := Config{
-		Port:        strings.TrimSpace(getenv("PORT")),
-		DatabaseURL: strings.TrimSpace(getenv("DATABASE_URL")),
-		Environment: strings.TrimSpace(getenv("ENV")),
+		Port:               strings.TrimSpace(getenv("PORT")),
+		DatabaseURL:        strings.TrimSpace(getenv("DATABASE_URL")),
+		Environment:        strings.TrimSpace(getenv("ENV")),
+		DojahWebhookSecret: strings.TrimSpace(getenv("DOJAH_WEBHOOK_SECRET")),
+		DojahEnvironment:   strings.TrimSpace(getenv("DOJAH_ENVIRONMENT")),
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
 	}
 	if cfg.Environment == "" {
 		cfg.Environment = "dev"
+	}
+	if cfg.DojahEnvironment == "" {
+		cfg.DojahEnvironment = "sandbox"
 	}
 
 	var missing []string
@@ -53,6 +60,9 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	}
 	if cfg.Environment != "dev" && cfg.Environment != "test" && cfg.Environment != "prod" {
 		return Config{}, fmt.Errorf("ENV must be one of dev, test, or prod")
+	}
+	if cfg.DojahEnvironment != "sandbox" && cfg.DojahEnvironment != "live" {
+		return Config{}, fmt.Errorf("DOJAH_ENVIRONMENT must be sandbox or live")
 	}
 	if err := validateDatabaseURL(cfg.DatabaseURL); err != nil {
 		return Config{}, err

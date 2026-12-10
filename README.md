@@ -8,11 +8,16 @@ The salary package takes confirmed, available NGN receipts and authorized rule s
 
 ## API foundation
 
-The first HTTP milestone exposes liveness and database-readiness checks only; product routes and provider callbacks are not implemented yet.
-
 - `GET /health` reports whether the process is serving.
 - `GET /ready` pings PostgreSQL and returns 503 if the database is unavailable.
+- `POST /webhooks/dojah` accepts signed Dojah EasyOnboard (`kyc_widget`) events. It verifies `x-dojah-signature` against the exact raw request bytes using the per-subscription webhook secret, then stores only a digest and minimal status summary. It never logs or stores raw event JSON, identity numbers, or document URLs.
+- Dojah events are matched to a trusted, pre-registered PaySplit verification attempt by `reference_id`. Unknown references are held as minimal unmatched events and never create or approve a user. The application does not yet provide a customer KYC-session creation route; a trusted application flow must call the KYC store's attempt-registration method before launching the hosted widget.
+- A Dojah `Completed` event only approves when the overall result, Government Data step, and liveness step all pass. Missing, false, or unknown outcomes remain non-approved. Stale nonterminal and duplicate events cannot overwrite a final decision.
 - Responses include a generated `X-Request-ID`; error responses use the shared JSON envelope.
+
+The webhook is disabled until `DOJAH_WEBHOOK_SECRET` is configured. Set `DOJAH_ENVIRONMENT` to `sandbox` or `live` to keep provider environments separate. Keep the subscription secret out of source control and logs. Do not register the Dojah subscription until the endpoint is deployed at a public HTTPS address and the verification-attempt creation flow is ready.
+
+The API does not run migrations on startup. Apply the Goose migrations, including `00002_dojah_kyc.sql`, separately before using the webhook. Configure the KYC attempt creation flow to register a unique `reference_id` and its signed-in PaySplit user before opening the hosted flow.
 
 Run locally with Go 1.26+ and PostgreSQL:
 
@@ -22,15 +27,15 @@ set -a && . ./.env && set +a
 go run ./cmd/api
 ```
 
-Then check `http://localhost:8080/health` and `http://localhost:8080/ready`. The API currently does not run migrations on startup; apply the Goose migration separately when you need the salary tables.
+Then check `http://localhost:8080/health` and `http://localhost:8080/ready`.
 
-Run the allocation and API tests with Go 1.26 or newer.
+Run the allocation, webhook, and API tests with Go 1.26 or newer:
 
 ```sh
 go test ./...
 ```
 
-Set `PAYSPLIT_TEST_DATABASE_URL` to a disposable PostgreSQL database with permission to create schemas. The integration tests apply the Goose migration in a temporary schema and remove it after the test.
+Set `PAYSPLIT_TEST_DATABASE_URL` to a disposable PostgreSQL database with permission to create schemas. The integration tests apply all Goose migrations in a temporary schema and remove it after the test.
 
 ```sh
 PAYSPLIT_TEST_DATABASE_URL='postgres://localhost:5432/paysplit_test?sslmode=disable' go test -race -count=1 ./...

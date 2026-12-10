@@ -11,8 +11,24 @@ func TestLoadFromDefaultsAndValidatesDatabaseURL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Port != "8080" || cfg.Environment != "dev" || cfg.DatabaseURL != values["DATABASE_URL"] {
+	if cfg.Port != "8080" || cfg.Environment != "dev" || cfg.DatabaseURL != values["DATABASE_URL"] ||
+		cfg.DojahWebhookSecret != "" || cfg.DojahEnvironment != "sandbox" {
 		t.Fatalf("config = %+v", cfg)
+	}
+}
+
+func TestLoadFromReadsDojahSettings(t *testing.T) {
+	values := map[string]string{
+		"DATABASE_URL":         "postgres://localhost/db",
+		"DOJAH_WEBHOOK_SECRET": "test-only-secret",
+		"DOJAH_ENVIRONMENT":    "live",
+	}
+	cfg, err := LoadFrom(func(key string) string { return values[key] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DojahWebhookSecret != values["DOJAH_WEBHOOK_SECRET"] || cfg.DojahEnvironment != "live" {
+		t.Fatalf("Dojah config was not loaded correctly")
 	}
 }
 
@@ -31,6 +47,7 @@ func TestLoadFromRejectsInvalidValues(t *testing.T) {
 	}{
 		{"invalid port", map[string]string{"DATABASE_URL": "postgres://localhost/db", "PORT": "70000"}, "PORT"},
 		{"invalid environment", map[string]string{"DATABASE_URL": "postgres://localhost/db", "ENV": "staging"}, "ENV"},
+		{"invalid Dojah environment", map[string]string{"DATABASE_URL": "postgres://localhost/db", "DOJAH_ENVIRONMENT": "production"}, "DOJAH_ENVIRONMENT"},
 		{"invalid database scheme", map[string]string{"DATABASE_URL": "https://localhost/db"}, "DATABASE_URL"},
 	}
 	for _, tt := range tests {

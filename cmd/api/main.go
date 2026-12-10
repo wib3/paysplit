@@ -15,6 +15,7 @@ import (
 
 	"github.com/wib3/paysplit/internal/config"
 	"github.com/wib3/paysplit/internal/httpapi"
+	"github.com/wib3/paysplit/internal/kyc"
 )
 
 func main() {
@@ -39,8 +40,14 @@ func run() error {
 	defer pool.Close()
 
 	server := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.NewRouter(pool, logger),
+		Addr: ":" + cfg.Port,
+		Handler: httpapi.NewRouterWithOptions(pool, logger, httpapi.RouterOptions{
+			Dojah: httpapi.DojahWebhookOptions{
+				Secret:      cfg.DojahWebhookSecret,
+				Environment: cfg.DojahEnvironment,
+				Recorder:    kyc.NewPostgresStore(pool),
+			},
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      30 * time.Second,
