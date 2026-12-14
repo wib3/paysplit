@@ -32,6 +32,8 @@ const (
 )
 
 type Receipt struct {
+	// ID is populated when the receipt is loaded from storage.
+	ID          int64
 	Provider    string
 	Environment Environment
 	Reference   string
@@ -229,9 +231,15 @@ func saveAllocation(ctx context.Context, tx pgx.Tx, receipt Receipt, receiptID, 
 	return postJournal(ctx, tx, receiptID, &allocationID, phase, salaryID, targetID, a.AllocatedKobo)
 }
 
-func loadExecution(ctx context.Context, tx pgx.Tx, receiptID int64) (*Execution, error) {
+// querier is satisfied by both pgxpool.Pool and pgx.Tx.
+type querier interface {
+	Query(context.Context, string, ...any) (pgx.Rows, error)
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func loadExecution(ctx context.Context, q querier, receiptID int64) (*Execution, error) {
 	var execution Execution
-	err := tx.QueryRow(ctx, "SELECT trigger_kind, remainder_kobo FROM split_executions WHERE receipt_id = $1", receiptID).
+	err := q.QueryRow(ctx, "SELECT trigger_kind, remainder_kobo FROM split_executions WHERE receipt_id = $1", receiptID).
 		Scan(&execution.Trigger, &execution.RemainderKobo)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -240,7 +248,7 @@ func loadExecution(ctx context.Context, tx pgx.Tx, receiptID int64) (*Execution,
 		return nil, fmt.Errorf("read split execution: %w", err)
 	}
 
-	rows, err := tx.Query(ctx, `
+	rows, err := q.Query(ctx, `
 		SELECT id, rule_id, destination_kind, destination_id, priority, rule_created_at,
 		       fixed_kobo, basis_points, requested_kobo, available_kobo, allocated_kobo, status, COALESCE(skip_reason, '')
 		FROM split_allocations WHERE receipt_id = $1 ORDER BY position`, receiptID)
