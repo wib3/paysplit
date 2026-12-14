@@ -117,3 +117,49 @@ func TestLoadFromRejectsNonHTTPSSupabaseURL(t *testing.T) {
 		t.Fatalf("error = %v, want HTTPS URL requirement", err)
 	}
 }
+
+func TestPayoutConfiguration(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://localhost/db"}
+	with := func(extra map[string]string) func(string) string {
+		values := map[string]string{}
+		for k, v := range base {
+			values[k] = v
+		}
+		for k, v := range extra {
+			values[k] = v
+		}
+		return func(key string) string { return values[key] }
+	}
+
+	cfg, err := LoadFrom(with(map[string]string{
+		"PAYOUT_PROVIDER":        "payaza",
+		"PAYAZA_API_KEY":         "test-key",
+		"PAYAZA_TENANT_ID":       "BU-1",
+		"PAYAZA_TRANSACTION_PIN": "123456",
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.PayoutProvider != "payaza" || cfg.PayazaEnvironment != "sandbox" || cfg.PayazaAmountUnit != "kobo" {
+		t.Fatalf("payout config = %+v", cfg)
+	}
+
+	tests := []struct {
+		name   string
+		values map[string]string
+	}{
+		{"unknown provider", map[string]string{"PAYOUT_PROVIDER": "stripe"}},
+		{"squad without keys", map[string]string{"PAYOUT_PROVIDER": "squad"}},
+		{"payaza without key", map[string]string{"PAYOUT_PROVIDER": "payaza", "PAYAZA_TENANT_ID": "BU-1", "PAYAZA_TRANSACTION_PIN": "123456"}},
+		{"invalid pin", map[string]string{"PAYOUT_PROVIDER": "payaza", "PAYAZA_API_KEY": "k", "PAYAZA_TENANT_ID": "BU-1", "PAYAZA_TRANSACTION_PIN": "12ab"}},
+		{"invalid unit", map[string]string{"PAYOUT_PROVIDER": "payaza", "PAYAZA_API_KEY": "k", "PAYAZA_TENANT_ID": "BU-1", "PAYAZA_TRANSACTION_PIN": "123456", "PAYAZA_AMOUNT_UNIT": "cents"}},
+		{"payaza settings without provider", map[string]string{"PAYAZA_API_KEY": "k"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if _, err := LoadFrom(with(tt.values)); err == nil {
+				t.Fatalf("configuration %v was accepted", tt.values)
+			}
+		})
+	}
+}
