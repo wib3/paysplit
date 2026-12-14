@@ -33,7 +33,19 @@ To enable `POST /v1/kyc/sessions`, set `SUPABASE_URL`, `DOJAH_APP_ID`, `DOJAH_PU
 
 The client calls `POST /v1/kyc/sessions` with `Authorization: Bearer <Supabase access token>` and an empty body. It then initializes Dojah's published EasyOnboard widget with the returned `app_id`, `public_key`, `widget_id`, and `reference_id`. Do not add a `user_id` or identity details to the request, widget metadata, or logs. The server stores the user/reference association before sending the launch values. Dojah's client callback is only a UI signal; the signed webhook remains authoritative.
 
-The API does not run migrations on startup. Apply the Goose migrations, including `00002_dojah_kyc.sql`, separately before using the webhook. Configure the KYC attempt creation flow to register a unique `reference_id` and its signed-in PaySplit user before opening the hosted flow.
+## Core product API
+
+Customer routes require a Supabase bearer token and are scoped to its verified `sub`. `GET /v1/kyc/status` returns the authoritative verification state. Financial actions (`POST /v1/split-executions/run-now` and the operator sandbox pay-in) are refused until KYC is approved; configuration routes stay open, which matches the requirement that unverified users may prepare rules but not disburse.
+
+- Wallets: `GET/POST /v1/wallets`, `GET/PATCH/DELETE /v1/wallets/{id}`.
+- Beneficiaries: `GET/POST /v1/beneficiaries`, `GET/PATCH/DELETE /v1/beneficiaries/{id}`. Account numbers are masked in every response.
+- Split rules: `GET/POST /v1/split-rules`, `GET/PATCH/DELETE /v1/split-rules/{id}`. Each destination has one rule, priority is 1–10, and exactly one of `fixed_kobo` or `basis_points` is set.
+- Execution: `POST /v1/split-executions/run-now` claims the oldest confirmed, unallocated salary receipt and runs the active rules. `GET /v1/split-executions` and `/{receipt_id}` show each allocation and skip reason.
+- Balances and history: `GET /v1/balances`, `GET /v1/transactions`.
+
+Amounts are integer kobo on the wire as decimal strings. The ledger stays the source of truth: balances are summed from posted lines, and each journal is a balanced two-legged posting. A Wallet or Beneficiary with money or an open payout reservation cannot be deleted, and one rule per destination is enforced by a unique constraint.
+
+The API does not run migrations on startup. Apply the Goose migrations, including `00002_dojah_kyc.sql` and `00003_destinations.sql`, before using the product routes. The deployment binary in `cmd/migrate` applies them with a PostgreSQL session lock.
 
 Run locally with Go 1.26+ and PostgreSQL:
 
@@ -72,6 +84,30 @@ curl --silent --show-error --fail-with-body \
 ```
 
 An HTTP `200` means Squad reported a matching confirmed credit. The response includes the gross, fee and net amount in kobo, the presence of a merchant settlement date, and the current merchant-wide ledger balance. `insufficient_ledger_balance` means the ledger balance is below this receipt’s net amount. A posted settlement date and enough merchant balance still require evidence that the receipt funded the ledger. [Squad customer transactions](https://docs.squadco.com/Virtual-accounts/api-specifications/) · [Squad ledger balance](https://docs.squadco.com/Transfer-API/ledger-balance/)
+
+## Simulate a salary pay-in and split
+
+The operator route verifies a Squad sandbox credit and feeds the verified net amount into the same split engine used for automatic salary processing. The selected user must have approved KYC.
+
+```sh
+curl --silent --show-error --fail-with-body \
+  -H "Authorization: Bearer ${SQUAD_PAY_IN_CHECK_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  --data '{"user_id":"<Supabase user id>","reference":"EXAMPLE_TEST_REFERENCE"}' \
+  http://localhost:8080/v1/sandbox/squad/pay-ins
+```
+
+The response contains the salary receipt, its monthly cycle, the allocation breakdown and the Squad evidence. Replaying a recorded reference returns the existing execution instead of creating a second receipt. A reserved beneficiary payout is settled or released with:
+
+```sh
+curl --silent --show-error --fail-with-body \
+  -H "Authorization: Bearer ${SQUAD_PAY_IN_CHECK_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  --data '{"outcome":"paid"}' \
+  http://localhost:8080/v1/sandbox/squad/payouts/<allocation id>/resolve
+```
+
+Use `failed_funds_available` to release a definitively failed reservation back to the salary balance. Both outcomes are idempotent.
 
 The [OpenAPI 3.1 file](docs/openapi.yaml) describes the HTTP endpoints.
 
