@@ -74,6 +74,11 @@ func NewRouterWithOptions(db DBPinger, logger *slog.Logger, options RouterOption
 		})
 		if options.Product.OperatorToken != "" {
 			r.Post("/v1/sandbox/squad/payouts/{allocationID}/resolve", h.resolvePayout)
+			if options.Product.Payout != nil {
+				r.Post("/v1/payouts/{allocationID}", h.submitPayout)
+				r.Post("/v1/payouts/{allocationID}/reconcile", h.reconcilePayout)
+				r.Get("/v1/payouts/{allocationID}", h.getPayout)
+			}
 			if options.Product.SquadPayIn != nil {
 				r.Post("/v1/sandbox/squad/pay-ins", h.createPayIn)
 			}

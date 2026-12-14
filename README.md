@@ -109,6 +109,18 @@ curl --silent --show-error --fail-with-body \
 
 Use `failed_funds_available` to release a definitively failed reservation back to the salary balance. Both outcomes are idempotent.
 
+## Beneficiary payouts
+
+Set `PAYOUT_PROVIDER=squad` or `PAYOUT_PROVIDER=payaza` to enable real transfers. Every reserved beneficiary allocation then gets one immutable payout instruction, and the pay-in and Run Now responses include the submitted attempts. The instruction is stored before the provider call, so a captured reference is never used to pay twice; a pending or unknown outcome keeps the reservation and is resolved by re-querying the stored reference.
+
+- `POST /v1/payouts/{allocationID}` submits (or re-queries) the instruction.
+- `POST /v1/payouts/{allocationID}/reconcile` re-queries the provider.
+- `GET /v1/payouts/{allocationID}` returns the stored attempt.
+
+All three require the operator bearer token. A final success settles the reservation against provider funds; a definitive failure or reversal releases it back to salary. For Payaza, set `PAYAZA_API_KEY`, `PAYAZA_TENANT_ID`, `PAYAZA_TRANSACTION_PIN`, and optionally `PAYAZA_ENVIRONMENT` (default `sandbox`), `PAYAZA_AMOUNT_UNIT` (default `kobo`; use `naira` only if the dashboard documents major units), and the sender fields. The Squad adapter sends kobo and appends the merchant ID to the reference as Squad requires.
+
+Provider transfer contracts were implemented from their public documentation and exercised with HTTP fixtures; the live sandbox payout itself remains to be confirmed with real test credentials.
+
 The [OpenAPI 3.1 file](docs/openapi.yaml) describes the HTTP endpoints.
 
 ## Deploy the sandbox API

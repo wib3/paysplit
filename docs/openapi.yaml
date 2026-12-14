@@ -715,6 +715,79 @@ paths:
           $ref: '#/components/responses/ApiError'
         '409':
           $ref: '#/components/responses/ApiError'
+  /v1/payouts/{allocationID}:
+    parameters:
+      - $ref: '#/components/parameters/AllocationID'
+    post:
+      operationId: submitPayout
+      summary: Submit or replay a beneficiary payout
+      description: >
+        Records the immutable instruction before calling the provider. Repeating
+        the call for a pending or unknown reference re-queries it instead of
+        paying twice. A final success settles the ledger reservation; a
+        definitive failure or reversal releases it.
+      security:
+        - operatorBearer: []
+      responses:
+        '200':
+          description: The stored attempt and its current status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutAttempt'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        '502':
+          $ref: '#/components/responses/ApiError'
+    get:
+      operationId: getPayout
+      summary: Read a stored payout attempt
+      security:
+        - operatorBearer: []
+      responses:
+        '200':
+          description: The stored attempt.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutAttempt'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+  /v1/payouts/{allocationID}/reconcile:
+    post:
+      operationId: reconcilePayout
+      summary: Re-query a payout's authoritative status
+      security:
+        - operatorBearer: []
+      parameters:
+        - $ref: '#/components/parameters/AllocationID'
+      responses:
+        '200':
+          description: The stored attempt after reconciliation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayoutAttempt'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        '502':
+          $ref: '#/components/responses/ApiError'
 components:
   securitySchemes:
     supabaseBearer:
@@ -762,6 +835,14 @@ components:
         minimum: 1
         maximum: 200
         default: 50
+    AllocationID:
+      name: allocationID
+      in: path
+      required: true
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
   responses:
     ApiError:
       description: A structured API error with a request ID.
@@ -1115,6 +1196,51 @@ components:
           enum: [no_active_rules, cycle_already_claimed]
         execution:
           $ref: '#/components/schemas/SplitExecution'
+        payouts:
+          type: array
+          description: Automatic disbursements submitted for reserved beneficiary allocations.
+          items:
+            $ref: '#/components/schemas/PayoutAttempt'
+    PayoutAttempt:
+      type: object
+      required: [allocation_id, provider, reference, status, amount_kobo, currency, attempts, recipient, bank_code, account_number, created_at, updated_at]
+      properties:
+        allocation_id:
+          type: integer
+          format: int64
+        provider:
+          type: string
+          example: payaza
+        reference:
+          type: string
+          description: Immutable provider idempotency reference.
+        status:
+          type: string
+          enum: [created, pending, settled, failed, reversed, unknown]
+        provider_status:
+          type: string
+        provider_transaction_id:
+          type: string
+        amount_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        currency:
+          const: NGN
+        attempts:
+          type: integer
+        recipient:
+          type: string
+        bank_code:
+          type: string
+        account_number:
+          type: string
+          description: Masked in every response.
+          example: '******6789'
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     Transaction:
       type: object
       required: [id, type, amount_kobo, currency, posted_at]

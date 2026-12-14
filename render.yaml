@@ -34,6 +34,24 @@ services:
         sync: false
       - key: SQUAD_PAY_IN_CHECK_TOKEN
         sync: false
+      - key: PAYOUT_PROVIDER
+        sync: false
+      - key: PAYAZA_API_KEY
+        sync: false
+      - key: PAYAZA_TENANT_ID
+        sync: false
+      - key: PAYAZA_TRANSACTION_PIN
+        sync: false
+      - key: PAYAZA_ENVIRONMENT
+        sync: false
+      - key: PAYAZA_AMOUNT_UNIT
+        sync: false
+      - key: PAYAZA_SENDER_NAME
+        sync: false
+      - key: PAYAZA_SENDER_PHONE
+        sync: false
+      - key: PAYAZA_SENDER_ADDRESS
+        sync: false
 databases:
   - name: paysplit-sandbox-db
     databaseName: paysplit

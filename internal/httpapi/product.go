@@ -14,6 +14,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/wib3/paysplit/internal/destinations"
+	"github.com/wib3/paysplit/internal/payout"
 	"github.com/wib3/paysplit/internal/salary"
 	"github.com/wib3/paysplit/internal/squad"
 )
@@ -61,6 +62,13 @@ type SalaryEngine interface {
 	RecentTransactions(context.Context, salary.Environment, string, int) ([]salary.Transaction, error)
 }
 
+// PayoutEngine submits and reconciles beneficiary transfers.
+type PayoutEngine interface {
+	Submit(context.Context, int64) (*payout.Attempt, error)
+	Reconcile(context.Context, int64) (*payout.Attempt, error)
+	Get(context.Context, int64) (*payout.Attempt, error)
+}
+
 // ProductOptions wires the customer API. The operator token gates the sandbox
 // pay-in simulation used by the assessment.
 type ProductOptions struct {
@@ -68,6 +76,7 @@ type ProductOptions struct {
 	KYC           KYCStatusReader
 	Destinations  DestinationStore
 	Salary        SalaryEngine
+	Payout        PayoutEngine
 	Environment   string
 	SquadPayIn    SquadPayInChecker
 	OperatorToken string
@@ -603,7 +612,9 @@ func (h *productHandlers) runNow(w http.ResponseWriter, r *http.Request) {
 			"this salary cycle has already been split", id)
 		return
 	}
-	writeJSON(w, http.StatusCreated, h.receiptResult(r, uid, result, salary.Manual))
+	response := h.receiptResult(r, uid, result, salary.Manual)
+	h.disburse(r.Context(), &response)
+	writeJSON(w, http.StatusCreated, response)
 }
 
 // createPayIn verifies a Squad sandbox credit and feeds it to the same split
@@ -710,7 +721,113 @@ func (h *productHandlers) createPayIn(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, struct {
 		receiptResultResponse
 		PayIn squad.PayInCheck `json:"pay_in"`
-	}{h.receiptResult(r, input.UserID, result, salary.Automatic), check})
+	}{h.disbursed(r, input.UserID, result, salary.Automatic), check})
+}
+
+// submitPayout sends the stored reservation to the payout provider. Repeating
+// the call reconciles instead of submitting a second transfer.
+func (h *productHandlers) submitPayout(w http.ResponseWriter, r *http.Request) {
+	id := requestID(r.Context())
+	if !matchesPayInToken(r.Header.Get("Authorization"), h.options.OperatorToken) {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "operator authorization required", id)
+		return
+	}
+	allocationID, ok := allocationIDFromPath(w, r, id)
+	if !ok {
+		return
+	}
+	attempt, err := h.options.Payout.Submit(r.Context(), allocationID)
+	h.writePayoutResult(w, id, attempt, err)
+}
+
+// reconcilePayout asks the provider for the stored reference's final status.
+func (h *productHandlers) reconcilePayout(w http.ResponseWriter, r *http.Request) {
+	id := requestID(r.Context())
+	if !matchesPayInToken(r.Header.Get("Authorization"), h.options.OperatorToken) {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "operator authorization required", id)
+		return
+	}
+	allocationID, ok := allocationIDFromPath(w, r, id)
+	if !ok {
+		return
+	}
+	attempt, err := h.options.Payout.Reconcile(r.Context(), allocationID)
+	h.writePayoutResult(w, id, attempt, err)
+}
+
+func (h *productHandlers) getPayout(w http.ResponseWriter, r *http.Request) {
+	id := requestID(r.Context())
+	if !matchesPayInToken(r.Header.Get("Authorization"), h.options.OperatorToken) {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "operator authorization required", id)
+		return
+	}
+	allocationID, ok := allocationIDFromPath(w, r, id)
+	if !ok {
+		return
+	}
+	attempt, err := h.options.Payout.Get(r.Context(), allocationID)
+	h.writePayoutResult(w, id, attempt, err)
+}
+
+func (h *productHandlers) writePayoutResult(w http.ResponseWriter, id string, attempt *payout.Attempt, err error) {
+	switch {
+	case errors.Is(err, payout.ErrNotEligible):
+		writeError(w, http.StatusConflict, "PAYOUT_NOT_ELIGIBLE",
+			"the allocation is not an open beneficiary reservation", id)
+	case errors.Is(err, payout.ErrNotFound):
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "payout attempt not found", id)
+	case errors.Is(err, payout.ErrProvider):
+		writeError(w, http.StatusBadGateway, "PROVIDER_UNAVAILABLE",
+			"the payout provider could not be reached", id)
+	case err != nil:
+		h.logger.ErrorContext(context.Background(), "payout request failed", "request_id", id)
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "could not process the payout", id)
+	case attempt == nil:
+		writeError(w, http.StatusInternalServerError, "INTERNAL", "could not process the payout", id)
+	default:
+		writeJSON(w, http.StatusOK, toPayoutResponse(*attempt))
+	}
+}
+
+func allocationIDFromPath(w http.ResponseWriter, r *http.Request, id string) (int64, bool) {
+	allocationID, err := strconv.ParseInt(chi.URLParam(r, "allocationID"), 10, 64)
+	if err != nil || allocationID <= 0 {
+		writeError(w, http.StatusBadRequest, "INVALID_PATH", "a numeric allocation ID is required", id)
+		return 0, false
+	}
+	return allocationID, true
+}
+
+type payoutResponse struct {
+	AllocationID          int64     `json:"allocation_id"`
+	Provider              string    `json:"provider"`
+	Reference             string    `json:"reference"`
+	Status                string    `json:"status"`
+	ProviderStatus        string    `json:"provider_status,omitempty"`
+	ProviderTransactionID string    `json:"provider_transaction_id,omitempty"`
+	AmountKobo            string    `json:"amount_kobo"`
+	Currency              string    `json:"currency"`
+	Attemps               int       `json:"attempts"`
+	Recipient             string    `json:"recipient"`
+	BankCode              string    `json:"bank_code"`
+	AccountNumber         string    `json:"account_number"`
+	CreatedAt             time.Time `json:"created_at"`
+	UpdatedAt             time.Time `json:"updated_at"`
+}
+
+func toPayoutResponse(attempt payout.Attempt) payoutResponse {
+	return payoutResponse{
+		AllocationID: attempt.AllocationID, Provider: attempt.Provider, Reference: attempt.Reference,
+		Status: string(attempt.Status), ProviderStatus: attempt.ProviderStatus,
+		ProviderTransactionID: attempt.ProviderTransactionID,
+		AmountKobo:            kobo(attempt.AmountKobo), Currency: attempt.Currency,
+		Attemps: attempt.Attempts, Recipient: attempt.RecipientName,
+		BankCode: attempt.BankCode, AccountNumber: maskAccount(attempt.AccountNumber),
+		CreatedAt: attempt.CreatedAt, UpdatedAt: attempt.UpdatedAt,
+	}
 }
 
 // resolvePayout records an operator-reconciled final provider outcome for a
@@ -810,6 +927,31 @@ func (h *productHandlers) receiptResult(r *http.Request, uid string, result sala
 	return response
 }
 
+// disburse submits each reserved beneficiary allocation to the payout provider.
+// A provider failure leaves the reservation open; the split itself is final.
+func (h *productHandlers) disburse(ctx context.Context, response *receiptResultResponse) {
+	if h.options.Payout == nil || response.Execution == nil {
+		return
+	}
+	for _, allocation := range response.Execution.Allocations {
+		if allocation.Status != string(salary.PayoutReserved) {
+			continue
+		}
+		attempt, err := h.options.Payout.Submit(ctx, allocation.ID)
+		if err != nil {
+			h.logger.WarnContext(ctx, "automatic payout submission failed", "allocation_id", allocation.ID)
+			continue
+		}
+		response.Payouts = append(response.Payouts, toPayoutResponse(*attempt))
+	}
+}
+
+func (h *productHandlers) disbursed(r *http.Request, uid string, result salary.ReceiptResult, trigger salary.Trigger) receiptResultResponse {
+	response := h.receiptResult(r, uid, result, trigger)
+	h.disburse(r.Context(), &response)
+	return response
+}
+
 func (h *productHandlers) writeDestinationError(w http.ResponseWriter, id string, err error) {
 	switch {
 	case errors.Is(err, destinations.ErrInvalid):
@@ -881,6 +1023,7 @@ type receiptResultResponse struct {
 	Trigger        string             `json:"trigger"`
 	DeferredReason string             `json:"deferred_reason,omitempty"`
 	Execution      *executionResponse `json:"execution,omitempty"`
+	Payouts        []payoutResponse   `json:"payouts,omitempty"`
 }
 
 func toWalletResponse(wallet destinations.Wallet) walletResponse {
