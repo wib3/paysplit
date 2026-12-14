@@ -22,6 +22,7 @@ type RouterOptions struct {
 	Dojah           DojahWebhookOptions
 	KYCSession      KYCSessionOptions
 	SquadPayInCheck SquadPayInCheckOptions
+	Product         ProductOptions
 }
 
 // NewRouter preserves the provider-independent test and local-development
@@ -44,6 +45,44 @@ func NewRouterWithOptions(db DBPinger, logger *slog.Logger, options RouterOption
 	r.Post("/v1/kyc/sessions", kycSessionHandler(options.KYCSession, logger))
 	if options.SquadPayInCheck.Checker != nil && options.SquadPayInCheck.Token != "" {
 		r.Post("/v1/sandbox/squad/pay-in-check", squadPayInCheckHandler(options.SquadPayInCheck, logger))
+	}
+	if options.Product.ready() {
+		h := newProductHandlers(options.Product, logger)
+		r.Group(func(pr chi.Router) {
+			pr.Use(requireUser(options.Product.Verifier))
+			pr.Get("/v1/kyc/status", h.kycStatus)
+			pr.Get("/v1/wallets", h.listWallets)
+			pr.Post("/v1/wallets", h.createWallet)
+			pr.Get("/v1/wallets/{walletID}", h.getWallet)
+			pr.Patch("/v1/wallets/{walletID}", h.updateWallet)
+			pr.Delete("/v1/wallets/{walletID}", h.deleteWallet)
+			pr.Get("/v1/beneficiaries", h.listBeneficiaries)
+			pr.Post("/v1/beneficiaries", h.createBeneficiary)
+			pr.Get("/v1/beneficiaries/{beneficiaryID}", h.getBeneficiary)
+			pr.Patch("/v1/beneficiaries/{beneficiaryID}", h.updateBeneficiary)
+			pr.Delete("/v1/beneficiaries/{beneficiaryID}", h.deleteBeneficiary)
+			pr.Get("/v1/split-rules", h.listRules)
+			pr.Post("/v1/split-rules", h.createRule)
+			pr.Get("/v1/split-rules/{ruleID}", h.getRule)
+			pr.Patch("/v1/split-rules/{ruleID}", h.updateRule)
+			pr.Delete("/v1/split-rules/{ruleID}", h.deleteRule)
+			pr.Get("/v1/balances", h.balances)
+			pr.Get("/v1/split-executions", h.listExecutions)
+			pr.Get("/v1/split-executions/{receiptID}", h.getExecution)
+			pr.Post("/v1/split-executions/run-now", h.runNow)
+			pr.Get("/v1/transactions", h.transactions)
+		})
+		if options.Product.OperatorToken != "" {
+			r.Post("/v1/sandbox/squad/payouts/{allocationID}/resolve", h.resolvePayout)
+			if options.Product.Payout != nil {
+				r.Post("/v1/payouts/{allocationID}", h.submitPayout)
+				r.Post("/v1/payouts/{allocationID}/reconcile", h.reconcilePayout)
+				r.Get("/v1/payouts/{allocationID}", h.getPayout)
+			}
+			if options.Product.SquadPayIn != nil {
+				r.Post("/v1/sandbox/squad/pay-ins", h.createPayIn)
+			}
+		}
 	}
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "route not found", requestID(r.Context()))

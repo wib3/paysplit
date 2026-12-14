@@ -17,6 +17,41 @@ services:
         fromDatabase:
           name: paysplit-sandbox-db
           property: connectionString
+      # Set these in the Render dashboard; they are never committed.
+      - key: SUPABASE_URL
+        sync: false
+      - key: DOJAH_APP_ID
+        sync: false
+      - key: DOJAH_PUBLIC_KEY
+        sync: false
+      - key: DOJAH_WIDGET_ID
+        sync: false
+      - key: DOJAH_WEBHOOK_SECRET
+        sync: false
+      - key: SQUAD_TEST_SECRET_KEY
+        sync: false
+      - key: SQUAD_TEST_CUSTOMER_ID
+        sync: false
+      - key: SQUAD_PAY_IN_CHECK_TOKEN
+        sync: false
+      - key: PAYOUT_PROVIDER
+        sync: false
+      - key: PAYAZA_API_KEY
+        sync: false
+      - key: PAYAZA_TENANT_ID
+        sync: false
+      - key: PAYAZA_TRANSACTION_PIN
+        sync: false
+      - key: PAYAZA_ENVIRONMENT
+        sync: false
+      - key: PAYAZA_AMOUNT_UNIT
+        sync: false
+      - key: PAYAZA_SENDER_NAME
+        sync: false
+      - key: PAYAZA_SENDER_PHONE
+        sync: false
+      - key: PAYAZA_SENDER_ADDRESS
+        sync: false
 databases:
   - name: paysplit-sandbox-db
     databaseName: paysplit

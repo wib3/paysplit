@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -15,8 +16,12 @@ import (
 
 	"github.com/wib3/paysplit/internal/authn"
 	"github.com/wib3/paysplit/internal/config"
+	"github.com/wib3/paysplit/internal/destinations"
 	"github.com/wib3/paysplit/internal/httpapi"
 	"github.com/wib3/paysplit/internal/kyc"
+	"github.com/wib3/paysplit/internal/payaza"
+	"github.com/wib3/paysplit/internal/payout"
+	"github.com/wib3/paysplit/internal/salary"
 	"github.com/wib3/paysplit/internal/squad"
 )
 
@@ -52,6 +57,10 @@ func run() error {
 	}
 
 	kycStore := kyc.NewPostgresStore(pool)
+	salaryStore, err := salary.NewStore(pool)
+	if err != nil {
+		return errors.New("configure salary engine")
+	}
 	options := httpapi.RouterOptions{
 		Dojah: httpapi.DojahWebhookOptions{
 			Secret:      cfg.DojahWebhookSecret,
@@ -66,12 +75,46 @@ func run() error {
 			PublicKey:   cfg.DojahPublicKey,
 			WidgetID:    cfg.DojahWidgetID,
 		},
+		Product: httpapi.ProductOptions{
+			Verifier:      tokenVerifier,
+			KYC:           kycStore,
+			Destinations:  destinations.NewStore(pool),
+			Salary:        salaryStore,
+			Environment:   cfg.DojahEnvironment,
+			OperatorToken: cfg.SquadPayInCheckToken,
+		},
 	}
 	if cfg.SquadTestSecretKey != "" {
 		options.SquadPayInCheck = httpapi.SquadPayInCheckOptions{
 			Checker: squad.NewSandboxClient(cfg.SquadTestSecretKey, cfg.SquadTestCustomerID),
 			Token:   cfg.SquadPayInCheckToken,
 		}
+		options.Product.SquadPayIn = options.SquadPayInCheck.Checker
+	}
+	if cfg.PayoutProvider != "" {
+		payoutStore := payout.NewStore(pool)
+		var client payout.TransferClient
+		var provider string
+		switch cfg.PayoutProvider {
+		case "squad":
+			client, provider = squad.NewTransferClient(cfg.SquadTestSecretKey), "squad"
+		case "payaza":
+			pin, err := strconv.ParseInt(cfg.PayazaTransactionPIN, 10, 64)
+			if err != nil {
+				return errors.New("configure Payaza: PAYAZA_TRANSACTION_PIN must be numeric")
+			}
+			client, provider = payaza.NewClient(payaza.Config{
+				APIKey:      cfg.PayazaAPIKey,
+				TenantID:    cfg.PayazaTenantID,
+				PIN:         pin,
+				Environment: cfg.PayazaEnvironment,
+				AmountUnit:  cfg.PayazaAmountUnit,
+				Sender: payaza.Sender{
+					Name: cfg.PayazaSenderName, Phone: cfg.PayazaSenderPhone, Address: cfg.PayazaSenderAddress,
+				},
+			}), "payaza"
+		}
+		options.Product.Payout = payout.NewService(payoutStore, salaryStore, client, provider, cfg.DojahEnvironment, "ps")
 	}
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
