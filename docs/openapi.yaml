@@ -1,8 +1,11 @@
 openapi: 3.1.0
 info:
   title: PaySplit API
-  version: 0.1.0
-  description: PaySplit sandbox API for KYC and payment evidence.
+  version: 0.2.0
+  description: >
+    PaySplit sandbox API. Supabase access tokens protect customer routes; the
+    KYC gate blocks financial actions until Dojah verification is approved.
+    All money amounts are exact integers in kobo, serialized as decimal strings.
   contact:
     name: Wealth Ibe
 servers:
@@ -79,6 +82,25 @@ paths:
           $ref: '#/components/responses/ApiError'
         '503':
           $ref: '#/components/responses/ApiError'
+  /v1/kyc/status:
+    get:
+      operationId: getKycStatus
+      summary: Read the caller's authoritative verification status
+      security:
+        - supabaseBearer: []
+      responses:
+        '200':
+          description: The latest authoritative status for the configured environment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KycStatus'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '500':
+          $ref: '#/components/responses/ApiError'
+        '503':
+          $ref: '#/components/responses/ApiError'
   /webhooks/dojah:
     post:
       operationId: receiveDojahWebhook
@@ -114,14 +136,444 @@ paths:
           $ref: '#/components/responses/ApiError'
         '503':
           $ref: '#/components/responses/ApiError'
+  /v1/wallets:
+    get:
+      operationId: listWallets
+      summary: List the caller's Wallets
+      security:
+        - supabaseBearer: []
+      responses:
+        '200':
+          description: Wallets owned by the caller.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [wallets]
+                properties:
+                  wallets:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Wallet'
+        '401':
+          $ref: '#/components/responses/ApiError'
+    post:
+      operationId: createWallet
+      summary: Create a Wallet
+      security:
+        - supabaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalletInput'
+      responses:
+        '201':
+          description: The created Wallet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+  /v1/wallets/{walletID}:
+    parameters:
+      - $ref: '#/components/parameters/WalletID'
+    get:
+      operationId: getWallet
+      summary: Read a Wallet
+      security:
+        - supabaseBearer: []
+      responses:
+        '200':
+          description: The Wallet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+    patch:
+      operationId: updateWallet
+      summary: Update a Wallet
+      security:
+        - supabaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WalletUpdate'
+      responses:
+        '200':
+          description: The updated Wallet.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Wallet'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+    delete:
+      operationId: deleteWallet
+      summary: Delete a Wallet and its rule
+      description: Rejected while the Wallet holds a non-zero balance.
+      security:
+        - supabaseBearer: []
+      responses:
+        '204':
+          description: The Wallet was deleted.
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+  /v1/beneficiaries:
+    get:
+      operationId: listBeneficiaries
+      summary: List the caller's Beneficiaries
+      security:
+        - supabaseBearer: []
+      responses:
+        '200':
+          description: Beneficiaries owned by the caller. Account numbers are masked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [beneficiaries]
+                properties:
+                  beneficiaries:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Beneficiary'
+        '401':
+          $ref: '#/components/responses/ApiError'
+    post:
+      operationId: createBeneficiary
+      summary: Create a Beneficiary
+      security:
+        - supabaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BeneficiaryInput'
+      responses:
+        '201':
+          description: The created Beneficiary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Beneficiary'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+  /v1/beneficiaries/{beneficiaryID}:
+    parameters:
+      - $ref: '#/components/parameters/BeneficiaryID'
+    get:
+      operationId: getBeneficiary
+      summary: Read a Beneficiary
+      security:
+        - supabaseBearer: []
+      responses:
+        '200':
+          description: The Beneficiary with a masked account number.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Beneficiary'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+    patch:
+      operationId: updateBeneficiary
+      summary: Update a Beneficiary
+      security:
+        - supabaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BeneficiaryUpdate'
+      responses:
+        '200':
+          description: The updated Beneficiary.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Beneficiary'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+    delete:
+      operationId: deleteBeneficiary
+      summary: Delete a Beneficiary and its rule
+      description: Rejected while a payout reservation for this Beneficiary is open.
+      security:
+        - supabaseBearer: []
+      responses:
+        '204':
+          description: The Beneficiary was deleted.
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+  /v1/split-rules:
+    get:
+      operationId: listSplitRules
+      summary: List split rules
+      security:
+        - supabaseBearer: []
+      parameters:
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: When true, return only active rules.
+      responses:
+        '200':
+          description: Split rules ordered by priority and creation time.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rules]
+                properties:
+                  rules:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SplitRule'
+        '401':
+          $ref: '#/components/responses/ApiError'
+    post:
+      operationId: createSplitRule
+      summary: Create a split rule
+      description: >
+        Each destination has at most one rule. Supply exactly one of fixed_kobo
+        or basis_points.
+      security:
+        - supabaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SplitRuleInput'
+      responses:
+        '201':
+          description: The created rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SplitRule'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+  /v1/split-rules/{ruleID}:
+    parameters:
+      - $ref: '#/components/parameters/RuleID'
+    get:
+      operationId: getSplitRule
+      summary: Read a split rule
+      security:
+        - supabaseBearer: []
+      responses:
+        '200':
+          description: The rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SplitRule'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+    patch:
+      operationId: updateSplitRule
+      summary: Update a split rule
+      description: Use fixed_kobo to switch to a fixed amount or basis_points to switch to a percentage.
+      security:
+        - supabaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SplitRuleUpdate'
+      responses:
+        '200':
+          description: The updated rule.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SplitRule'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+    delete:
+      operationId: deleteSplitRule
+      summary: Delete a split rule
+      security:
+        - supabaseBearer: []
+      responses:
+        '204':
+          description: The rule was deleted.
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+  /v1/balances:
+    get:
+      operationId: getBalances
+      summary: Read salary, Wallet and reserved balances
+      security:
+        - supabaseBearer: []
+      responses:
+        '200':
+          description: Balances derived from posted ledger lines.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Balances'
+        '401':
+          $ref: '#/components/responses/ApiError'
+  /v1/split-executions:
+    get:
+      operationId: listSplitExecutions
+      summary: List split executions
+      security:
+        - supabaseBearer: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Executions in reverse chronological order.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [executions]
+                properties:
+                  executions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SplitExecution'
+        '401':
+          $ref: '#/components/responses/ApiError'
+  /v1/split-executions/{receiptID}:
+    get:
+      operationId: getSplitExecution
+      summary: Read one split execution
+      security:
+        - supabaseBearer: []
+      parameters:
+        - name: receiptID
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        '200':
+          description: The execution and its allocation breakdown.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SplitExecution'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+  /v1/split-executions/run-now:
+    post:
+      operationId: runSplitNow
+      summary: Split the oldest confirmed, unallocated salary
+      description: >
+        Requires approved KYC and at least one active rule. The execution claim
+        prevents the same receipt or cycle from running twice.
+      security:
+        - supabaseBearer: []
+      responses:
+        '201':
+          description: The new execution.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReceiptResult'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '403':
+          $ref: '#/components/responses/ApiError'
+          description: KYC approval is required.
+        '409':
+          $ref: '#/components/responses/ApiError'
+          description: No eligible funds, no active rules, or the cycle is already claimed.
+  /v1/transactions:
+    get:
+      operationId: listTransactions
+      summary: List posted financial movements
+      security:
+        - supabaseBearer: []
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Journal lines that touch the caller's accounts.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transactions]
+                properties:
+                  transactions:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Transaction'
+        '401':
+          $ref: '#/components/responses/ApiError'
   /v1/sandbox/squad/pay-in-check:
     post:
       operationId: checkSquadSandboxPayIn
       summary: Check a Squad sandbox pay-in by transaction reference
       description: >
         This read-only test-mode route checks a credit for the configured sandbox
-        customer and the merchant-wide NGN ledger balance. A receipt-specific
-        credit is required to establish funds availability.
+        customer and the merchant-wide NGN ledger balance.
       security:
         - operatorBearer: []
       requestBody:
@@ -129,16 +581,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [reference]
-              properties:
-                reference:
-                  type: string
-                  minLength: 1
-                  maxLength: 128
-                  pattern: '^[!-~]+$'
-                  example: EXAMPLE_TEST_REFERENCE
+              $ref: '#/components/schemas/PayInRequest'
       responses:
         '200':
           description: The credit was verified. The funding status describes the outstanding evidence.
@@ -160,6 +603,118 @@ paths:
           $ref: '#/components/responses/ApiError'
         '502':
           $ref: '#/components/responses/ApiError'
+  /v1/sandbox/squad/pay-ins:
+    post:
+      operationId: createSquadSandboxPayIn
+      summary: Verify a Squad sandbox credit and run the split
+      description: >
+        Operator-only sandbox simulation. The selected user must have approved
+        KYC. The verified net credit is recorded as the salary receipt, then the
+        same split engine used for automatic salary processing runs the active
+        rules. Replaying a recorded reference never creates a second receipt.
+      security:
+        - operatorBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [user_id, reference]
+              properties:
+                user_id:
+                  type: string
+                  minLength: 1
+                  maxLength: 256
+                  description: The verified Supabase subject that owns the salary.
+                reference:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                  pattern: '^[!-~]+$'
+                  example: EXAMPLE_TEST_REFERENCE
+      responses:
+        '201':
+          description: The salary receipt and its split execution.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PayInResponse'
+        '200':
+          description: The pay-in was already processed; the existing execution is returned.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [replayed, execution]
+                properties:
+                  replayed:
+                    const: true
+                  execution:
+                    $ref: '#/components/schemas/SplitExecution'
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
+        '502':
+          $ref: '#/components/responses/ApiError'
+  /v1/sandbox/squad/payouts/{allocationID}/resolve:
+    post:
+      operationId: resolveSquadSandboxPayout
+      summary: Record a reconciled final payout outcome
+      description: >
+        Operator-only. A paid outcome settles the reservation against provider
+        funds; failed_funds_available releases it back to salary.
+      security:
+        - operatorBearer: []
+      parameters:
+        - name: allocationID
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [outcome]
+              properties:
+                outcome:
+                  type: string
+                  enum: [paid, failed_funds_available]
+      responses:
+        '200':
+          description: The recorded allocation status.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [allocation_id, status]
+                properties:
+                  allocation_id:
+                    type: integer
+                    format: int64
+                  status:
+                    type: string
+                    enum: [payout_settled, payout_released]
+        '400':
+          $ref: '#/components/responses/ApiError'
+        '401':
+          $ref: '#/components/responses/ApiError'
+        '404':
+          $ref: '#/components/responses/ApiError'
+        '409':
+          $ref: '#/components/responses/ApiError'
 components:
   securitySchemes:
     supabaseBearer:
@@ -176,6 +731,37 @@ components:
       type: http
       scheme: bearer
       description: The separately configured PaySplit sandbox operator token.
+  parameters:
+    WalletID:
+      name: walletID
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^wal_[0-9a-f]{32}$'
+    BeneficiaryID:
+      name: beneficiaryID
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^ben_[0-9a-f]{32}$'
+    RuleID:
+      name: ruleID
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: '^rule_[0-9a-f]{32}$'
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
   responses:
     ApiError:
       description: A structured API error with a request ID.
@@ -198,6 +784,365 @@ components:
               type: string
             request_id:
               type: string
+    KoboAmount:
+      type: string
+      pattern: '^[0-9]+$'
+      description: An exact, nonnegative integer amount in kobo.
+    KycStatus:
+      type: object
+      required: [status, environment]
+      properties:
+        status:
+          type: string
+          enum: [not_started, in_progress, pending_review, action_required, approved, rejected, reverification_required]
+        environment:
+          type: string
+          enum: [sandbox, live]
+    Wallet:
+      type: object
+      required: [id, name, category, target_kobo, description, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          pattern: '^wal_[0-9a-f]{32}$'
+        name:
+          type: string
+        category:
+          type: string
+          enum: [savings, emergency, rent, bills, education, travel, investment, other]
+        target_kobo:
+          oneOf:
+            - $ref: '#/components/schemas/KoboAmount'
+            - type: 'null'
+        description:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    WalletInput:
+      type: object
+      additionalProperties: false
+      required: [name, category]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          type: string
+          enum: [savings, emergency, rent, bills, education, travel, investment, other]
+        target_kobo:
+          type: string
+          pattern: '^[0-9]+$'
+          description: Optional positive target amount in kobo.
+        description:
+          type: string
+          maxLength: 500
+    WalletUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          type: string
+          enum: [savings, emergency, rent, bills, education, travel, investment, other]
+        target_kobo:
+          type: string
+          pattern: '^[0-9]+$'
+          description: A positive value sets the target; "0" clears it.
+        description:
+          type: string
+          maxLength: 500
+    Beneficiary:
+      type: object
+      required: [id, name, category, bank_name, bank_code, account_number, account_name, narration, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          pattern: '^ben_[0-9a-f]{32}$'
+        name:
+          type: string
+        category:
+          type: string
+          enum: [family, personal, rent, utilities, education, bills, other]
+        bank_name:
+          type: string
+        bank_code:
+          type: string
+        account_number:
+          type: string
+          description: Masked in every response.
+          example: '******6789'
+        account_name:
+          type: string
+        narration:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    BeneficiaryInput:
+      type: object
+      additionalProperties: false
+      required: [name, category, bank_name, bank_code, account_number]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          type: string
+          enum: [family, personal, rent, utilities, education, bills, other]
+        bank_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        bank_code:
+          type: string
+          minLength: 1
+          maxLength: 20
+        account_number:
+          type: string
+          pattern: '^[0-9]{10}$'
+        account_name:
+          type: string
+          maxLength: 120
+        narration:
+          type: string
+          maxLength: 140
+    BeneficiaryUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        category:
+          type: string
+          enum: [family, personal, rent, utilities, education, bills, other]
+        bank_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        bank_code:
+          type: string
+          minLength: 1
+          maxLength: 20
+        account_number:
+          type: string
+          pattern: '^[0-9]{10}$'
+        account_name:
+          type: string
+          maxLength: 120
+        narration:
+          type: string
+          maxLength: 140
+    SplitRule:
+      type: object
+      required: [id, destination_kind, destination_id, priority, fixed_kobo, basis_points, active, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          pattern: '^rule_[0-9a-f]{32}$'
+        destination_kind:
+          type: string
+          enum: [wallet, beneficiary]
+        destination_id:
+          type: string
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 10
+        fixed_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        basis_points:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    SplitRuleInput:
+      type: object
+      additionalProperties: false
+      required: [destination_kind, destination_id, priority]
+      properties:
+        destination_kind:
+          type: string
+          enum: [wallet, beneficiary]
+        destination_id:
+          type: string
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 10
+        fixed_kobo:
+          type: string
+          pattern: '^[0-9]+$'
+        basis_points:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        active:
+          type: boolean
+          default: true
+    SplitRuleUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        priority:
+          type: integer
+          minimum: 1
+          maximum: 10
+        fixed_kobo:
+          type: string
+          pattern: '^[0-9]+$'
+        basis_points:
+          type: integer
+          minimum: 0
+          maximum: 10000
+        active:
+          type: boolean
+    Balances:
+      type: object
+      required: [currency, salary_available_kobo, payout_reserved_kobo, wallets]
+      properties:
+        currency:
+          const: NGN
+        salary_available_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        payout_reserved_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        wallets:
+          type: array
+          items:
+            type: object
+            required: [wallet_id, name, balance_kobo]
+            properties:
+              wallet_id:
+                type: string
+              name:
+                type: string
+              balance_kobo:
+                $ref: '#/components/schemas/KoboAmount'
+    Allocation:
+      type: object
+      required: [id, rule_id, destination_kind, destination_id, priority, fixed_kobo, basis_points, requested_kobo, available_kobo, allocated_kobo, status]
+      properties:
+        id:
+          type: integer
+          format: int64
+        rule_id:
+          type: string
+        destination_kind:
+          type: string
+          enum: [wallet, beneficiary]
+        destination_id:
+          type: string
+        priority:
+          type: integer
+        fixed_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        basis_points:
+          type: integer
+        requested_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        available_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        allocated_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        status:
+          type: string
+          enum: [skipped, wallet_posted, payout_reserved, payout_settled, payout_released]
+        skip_reason:
+          type: string
+          enum: [rounded_to_zero, insufficient_funds]
+    SplitExecution:
+      type: object
+      required: [receipt_id, cycle, trigger, remainder_kobo, salary_kobo, confirmed_at, created_at, allocations]
+      properties:
+        receipt_id:
+          type: integer
+          format: int64
+        cycle:
+          type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+        trigger:
+          type: string
+          enum: [automatic, manual]
+        remainder_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        salary_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        confirmed_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        allocations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Allocation'
+    ReceiptResult:
+      type: object
+      required: [receipt_id, cycle, trigger]
+      properties:
+        receipt_id:
+          type: integer
+          format: int64
+        cycle:
+          type: string
+        trigger:
+          type: string
+          enum: [automatic, manual]
+        deferred_reason:
+          type: string
+          enum: [no_active_rules, cycle_already_claimed]
+        execution:
+          $ref: '#/components/schemas/SplitExecution'
+    Transaction:
+      type: object
+      required: [id, type, amount_kobo, currency, posted_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        type:
+          type: string
+          enum: [salary_received, wallet_allocation, payout_reserved, payout_settled, payout_released]
+        amount_kobo:
+          $ref: '#/components/schemas/KoboAmount'
+        currency:
+          const: NGN
+        posted_at:
+          type: string
+          format: date-time
+    PayInRequest:
+      type: object
+      additionalProperties: false
+      required: [reference]
+      properties:
+        reference:
+          type: string
+          minLength: 1
+          maxLength: 128
+          pattern: '^[!-~]+$'
+          example: EXAMPLE_TEST_REFERENCE
     PayInCheck:
       type: object
       required:
@@ -235,7 +1180,11 @@ components:
             - insufficient_ledger_balance
             - merchant_settlement_unreported
             - receipt_ledger_credit_unverified
-    KoboAmount:
-      type: string
-      pattern: '^[0-9]+$'
-      description: An exact, nonnegative integer amount in kobo.
+    PayInResponse:
+      allOf:
+        - $ref: '#/components/schemas/ReceiptResult'
+        - type: object
+          required: [pay_in]
+          properties:
+            pay_in:
+              $ref: '#/components/schemas/PayInCheck'
