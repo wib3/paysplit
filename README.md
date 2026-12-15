@@ -117,7 +117,7 @@ Set `PAYOUT_PROVIDER=squad` or `PAYOUT_PROVIDER=payaza` to enable real transfers
 - `POST /v1/payouts/{allocationID}/reconcile` re-queries the provider.
 - `GET /v1/payouts/{allocationID}` returns the stored attempt.
 
-All three require the operator bearer token. A final success settles the reservation against provider funds; a definitive failure or reversal releases it back to salary. For Payaza, set `PAYAZA_API_KEY`, `PAYAZA_TENANT_ID`, `PAYAZA_TRANSACTION_PIN`, and optionally `PAYAZA_ENVIRONMENT` (default `sandbox`), `PAYAZA_AMOUNT_UNIT` (default `kobo`; use `naira` only if the dashboard documents major units), and the sender fields. The Squad adapter sends kobo and appends the merchant ID to the reference as Squad requires.
+All three require the operator bearer token. A final success settles the reservation against provider funds; a definitive failure or reversal releases it back to salary. For Payaza, set `PAYAZA_PUBLIC_KEY`, `PAYAZA_ACCOUNT_REFERENCE` (from the dashboard account details), and `PAYAZA_TRANSACTION_PIN`, plus optionally `PAYAZA_ENVIRONMENT` (default `sandbox`) and the sender fields. The adapter follows Payaza's guides: a fixed `/live` base, `Authorization: Payaza <base64 public key>`, `X-TenantID` of `test` or `live`, and naira major-unit amounts. It maps the documented statuses conservatively: `NIP_SUCCESS` settles, `NIP_FAILURE` releases, and `TRANSACTION_INITIATED`, `NIP_PENDING` and `ESCROW_SUCCESS` stay pending for requery. The Squad adapter sends kobo and appends the merchant ID to the reference as Squad requires.
 
 Provider transfer contracts were implemented from their public documentation and exercised with HTTP fixtures; the live sandbox payout itself remains to be confirmed with real test credentials.
 

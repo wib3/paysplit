@@ -104,11 +104,11 @@ func run() error {
 				return errors.New("configure Payaza: PAYAZA_TRANSACTION_PIN must be numeric")
 			}
 			client, provider = payaza.NewClient(payaza.Config{
-				APIKey:      cfg.PayazaAPIKey,
-				TenantID:    cfg.PayazaTenantID,
-				PIN:         pin,
-				Environment: cfg.PayazaEnvironment,
-				AmountUnit:  cfg.PayazaAmountUnit,
+				PublicKey:        cfg.PayazaPublicKey,
+				TenantID:         cfg.PayazaTenantID,
+				AccountReference: cfg.PayazaAccountRef,
+				PIN:              pin,
+				Environment:      cfg.PayazaEnvironment,
 				Sender: payaza.Sender{
 					Name: cfg.PayazaSenderName, Phone: cfg.PayazaSenderPhone, Address: cfg.PayazaSenderAddress,
 				},

@@ -24,11 +24,11 @@ type Config struct {
 	SquadTestCustomerID  string
 	SquadPayInCheckToken string
 	PayoutProvider       string
-	PayazaAPIKey         string
+	PayazaPublicKey      string
 	PayazaTenantID       string
+	PayazaAccountRef     string
 	PayazaTransactionPIN string
 	PayazaEnvironment    string
-	PayazaAmountUnit     string
 	PayazaSenderName     string
 	PayazaSenderPhone    string
 	PayazaSenderAddress  string
@@ -60,11 +60,11 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		SquadTestCustomerID:  strings.TrimSpace(getenv("SQUAD_TEST_CUSTOMER_ID")),
 		SquadPayInCheckToken: strings.TrimSpace(getenv("SQUAD_PAY_IN_CHECK_TOKEN")),
 		PayoutProvider:       strings.ToLower(strings.TrimSpace(getenv("PAYOUT_PROVIDER"))),
-		PayazaAPIKey:         strings.TrimSpace(getenv("PAYAZA_API_KEY")),
+		PayazaPublicKey:      strings.TrimSpace(getenv("PAYAZA_PUBLIC_KEY")),
 		PayazaTenantID:       strings.TrimSpace(getenv("PAYAZA_TENANT_ID")),
+		PayazaAccountRef:     strings.TrimSpace(getenv("PAYAZA_ACCOUNT_REFERENCE")),
 		PayazaTransactionPIN: strings.TrimSpace(getenv("PAYAZA_TRANSACTION_PIN")),
 		PayazaEnvironment:    strings.ToLower(strings.TrimSpace(getenv("PAYAZA_ENVIRONMENT"))),
-		PayazaAmountUnit:     strings.ToLower(strings.TrimSpace(getenv("PAYAZA_AMOUNT_UNIT"))),
 		PayazaSenderName:     strings.TrimSpace(getenv("PAYAZA_SENDER_NAME")),
 		PayazaSenderPhone:    strings.TrimSpace(getenv("PAYAZA_SENDER_PHONE")),
 		PayazaSenderAddress:  strings.TrimSpace(getenv("PAYAZA_SENDER_ADDRESS")),
@@ -80,9 +80,6 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	}
 	if cfg.PayazaEnvironment == "" {
 		cfg.PayazaEnvironment = "sandbox"
-	}
-	if cfg.PayazaAmountUnit == "" {
-		cfg.PayazaAmountUnit = "kobo"
 	}
 
 	var missing []string
@@ -120,7 +117,7 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 func validatePayout(cfg Config) error {
 	switch cfg.PayoutProvider {
 	case "":
-		if cfg.PayazaAPIKey != "" || cfg.PayazaTenantID != "" || cfg.PayazaTransactionPIN != "" {
+		if cfg.PayazaPublicKey != "" || cfg.PayazaAccountRef != "" || cfg.PayazaTransactionPIN != "" {
 			return fmt.Errorf("set PAYOUT_PROVIDER=payaza to use the Payaza settings")
 		}
 		return nil
@@ -129,14 +126,11 @@ func validatePayout(cfg Config) error {
 			return fmt.Errorf("PAYOUT_PROVIDER=squad requires SQUAD_TEST_SECRET_KEY and SQUAD_TEST_CUSTOMER_ID")
 		}
 	case "payaza":
-		if cfg.PayazaAPIKey == "" || cfg.PayazaTenantID == "" {
-			return fmt.Errorf("PAYOUT_PROVIDER=payaza requires PAYAZA_API_KEY and PAYAZA_TENANT_ID")
+		if cfg.PayazaPublicKey == "" || cfg.PayazaAccountRef == "" {
+			return fmt.Errorf("PAYOUT_PROVIDER=payaza requires PAYAZA_PUBLIC_KEY and PAYAZA_ACCOUNT_REFERENCE")
 		}
 		if cfg.PayazaEnvironment != "sandbox" && cfg.PayazaEnvironment != "live" {
 			return fmt.Errorf("PAYAZA_ENVIRONMENT must be sandbox or live")
-		}
-		if cfg.PayazaAmountUnit != "kobo" && cfg.PayazaAmountUnit != "naira" {
-			return fmt.Errorf("PAYAZA_AMOUNT_UNIT must be kobo or naira")
 		}
 		if pin, err := strconv.Atoi(cfg.PayazaTransactionPIN); err != nil || pin <= 0 ||
 			len(cfg.PayazaTransactionPIN) < 4 || len(cfg.PayazaTransactionPIN) > 6 {

@@ -2,6 +2,7 @@ package payaza
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -13,7 +14,7 @@ import (
 
 func testConfig(baseURL string) Config {
 	return Config{
-		APIKey: "secret-key", TenantID: "BU-TEST", PIN: 123456,
+		PublicKey: "public-key", AccountReference: "1010000009", PIN: 123456,
 		Environment: "sandbox", BaseURL: baseURL,
 		Sender: Sender{Name: "PaySplit", Phone: "08000000000", Address: "Lagos"},
 	}
@@ -21,17 +22,19 @@ func testConfig(baseURL string) Config {
 
 func TestSubmitSendsDocumentedPayload(t *testing.T) {
 	var body map[string]any
+	expectedAuth := "Payaza " + base64.StdEncoding.EncodeToString([]byte("public-key"))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/payout-receptor/payout" {
-			t.Errorf("path = %q", r.URL.Path)
+		if r.URL.Path != "/payout-receptor/payout" || r.Method != http.MethodPost {
+			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
-		if r.Header.Get("Authorization") != "secret-key" || r.Header.Get("X-TenantID") != "BU-TEST" {
+		if r.Header.Get("Authorization") != expectedAuth || r.Header.Get("X-TenantID") != "test" {
 			t.Errorf("headers = %v", r.Header)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Errorf("decode body: %v", err)
 		}
-		_, _ = w.Write([]byte(`{"response_code":200,"response_message":"Request successful","response_content":{"status":"success","transaction_id":"tx-1"}}`))
+		// A successful submission is queued, not paid.
+		_, _ = w.Write([]byte(`{"response_code":200,"response_message":"Request successfully submitted","response_content":{"transaction_status":"09","response_status":"TRANSACTION_INITIATED","response_description":"Transaction has been successfully submitted for processing"}}`))
 	}))
 	defer server.Close()
 
@@ -47,7 +50,9 @@ func TestSubmitSendsDocumentedPayload(t *testing.T) {
 		t.Fatalf("transaction_type = %v", body["transaction_type"])
 	}
 	payload, _ := body["service_payload"].(map[string]any)
-	if payload["payout_amount"] != float64(1000) || payload["transaction_pin"] != float64(123456) {
+	// 1000 kobo is 10 naira; Payaza uses major units.
+	if payload["payout_amount"] != float64(10) || payload["transaction_pin"] != float64(123456) ||
+		payload["account_reference"] != "1010000009" {
 		t.Fatalf("service_payload = %v", payload)
 	}
 	list, _ := payload["payout_beneficiaries"].([]any)
@@ -56,60 +61,82 @@ func TestSubmitSendsDocumentedPayload(t *testing.T) {
 	}
 	beneficiary, _ := list[0].(map[string]any)
 	if beneficiary["account_number"] != "0123456789" || beneficiary["bank_code"] != "000013" ||
-		beneficiary["transaction_reference"] != "PAYSPLIT_ps1_ab" {
+		beneficiary["transaction_reference"] != "PAYSPLIT_ps1_ab" || beneficiary["credit_amount"] != float64(10) {
 		t.Fatalf("beneficiary = %v", beneficiary)
 	}
-	if !result.Final || !result.Success || result.ProviderTransactionID != "tx-1" {
-		t.Fatalf("result = %+v", result)
+	if result.Final {
+		t.Fatalf("a queued submission was treated as final: %+v", result)
 	}
 }
 
-func TestNairaUnitConvertsExactly(t *testing.T) {
-	var body map[string]any
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		_, _ = w.Write([]byte(`{"response_content":{"status":"success"}}`))
-	}))
-	defer server.Close()
-	config := testConfig(server.URL)
-	config.AmountUnit = "naira"
-	client := NewClient(config)
-	if _, err := client.Submit(context.Background(), payout.TransferRequest{Reference: "r", AmountKobo: 1_000}); err != nil {
-		t.Fatal(err)
-	}
-	payload, _ := body["service_payload"].(map[string]any)
-	if payload["payout_amount"] != float64(10) {
-		t.Fatalf("payout_amount = %v, want 10 naira", payload["payout_amount"])
-	}
-
-	// A fractional naira amount is refused rather than rounded silently.
-	if _, err := client.Submit(context.Background(), payout.TransferRequest{Reference: "r2", AmountKobo: 1_050}); !errors.Is(err, payout.ErrProvider) {
-		t.Fatalf("fractional naira error = %v", err)
-	}
-}
-
-func TestFailureAndReversalClassification(t *testing.T) {
-	for _, test := range []struct {
+func TestLookupUsesGETAndClassifiesStatus(t *testing.T) {
+	tests := []struct {
+		name     string
 		status   string
 		final    bool
 		success  bool
 		reversed bool
 	}{
-		{"failed", true, false, false},
-		{"reversed", true, false, true},
-		{"pending", false, false, false},
-	} {
-		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = w.Write([]byte(`{"response_content":{"status":"` + test.status + `"}}`))
-		}))
-		result, err := NewClient(testConfig(server.URL)).Lookup(context.Background(), "r")
-		server.Close()
-		if err != nil {
-			t.Fatal(err)
+		{"success", "NIP_SUCCESS", true, true, false},
+		{"failure", "NIP_FAILURE", true, false, false},
+		{"pending", "NIP_PENDING", false, false, false},
+		{"initiated", "TRANSACTION_INITIATED", false, false, false},
+		{"escrow", "ESCROW_SUCCESS", false, false, false},
+		{"reversed", "REVERSED", true, false, true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodGet {
+					t.Errorf("method = %s", r.Method)
+				}
+				if r.URL.Path != "/payaza-account/api/v1/mainaccounts/merchant/transaction/PAYSPLIT_ps1_ab" {
+					t.Errorf("path = %q", r.URL.Path)
+				}
+				_, _ = w.Write([]byte(`{"message":"Transaction fetched","status":true,"data":{"transactionStatus":"` + test.status + `","sessionId":"sess-1","responseCode":"00","responseMessage":"Approved or Completely Successful"}}`))
+			}))
+			result, err := NewClient(testConfig(server.URL)).Lookup(context.Background(), "ps1_ab")
+			server.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if result.Final != test.final || result.Success != test.success || result.Reversed != test.reversed {
+				t.Fatalf("%s result = %+v", test.status, result)
+			}
+			if test.success && result.ProviderTransactionID != "sess-1" {
+				t.Fatalf("provider transaction id = %q", result.ProviderTransactionID)
+			}
+		})
+	}
+}
+
+func TestLiveTenantHeader(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-TenantID") != "live" {
+			t.Errorf("tenant = %q, want live", r.Header.Get("X-TenantID"))
 		}
-		if result.Final != test.final || result.Success != test.success || result.Reversed != test.reversed {
-			t.Fatalf("%s result = %+v", test.status, result)
+		_, _ = w.Write([]byte(`{"response_content":{"response_status":"TRANSACTION_INITIATED"}}`))
+	}))
+	defer server.Close()
+	config := testConfig(server.URL)
+	config.Environment = "live"
+	if _, err := NewClient(config).Submit(context.Background(), payout.TransferRequest{Reference: "r", AmountKobo: 1000}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTenantOverride(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-TenantID") != "BU-1" {
+			t.Errorf("tenant = %q, want the override", r.Header.Get("X-TenantID"))
 		}
+		_, _ = w.Write([]byte(`{"response_content":{"response_status":"TRANSACTION_INITIATED"}}`))
+	}))
+	defer server.Close()
+	config := testConfig(server.URL)
+	config.TenantID = "BU-1"
+	if _, err := NewClient(config).Submit(context.Background(), payout.TransferRequest{Reference: "r", AmountKobo: 1000}); err != nil {
+		t.Fatal(err)
 	}
 }
 
