@@ -144,11 +144,21 @@ func TestPayoutConfiguration(t *testing.T) {
 		t.Fatalf("payout config = %+v", cfg)
 	}
 
+	cfg, err = LoadFrom(with(map[string]string{
+		"PAYOUT_PROVIDER":        "flutterwave",
+		"FLUTTERWAVE_SECRET_KEY": "FLWSECK_TEST-key",
+	}))
+	if err != nil || cfg.FlutterwaveSecretKey == "" {
+		t.Fatalf("flutterwave config = %+v, %v", cfg, err)
+	}
+
 	tests := []struct {
 		name   string
 		values map[string]string
 	}{
 		{"unknown provider", map[string]string{"PAYOUT_PROVIDER": "stripe"}},
+		{"flutterwave without key", map[string]string{"PAYOUT_PROVIDER": "flutterwave"}},
+		{"flutterwave key without provider", map[string]string{"FLUTTERWAVE_SECRET_KEY": "k"}},
 		{"squad without keys", map[string]string{"PAYOUT_PROVIDER": "squad"}},
 		{"payaza without key", map[string]string{"PAYOUT_PROVIDER": "payaza", "PAYAZA_ACCOUNT_REFERENCE": "a", "PAYAZA_TRANSACTION_PIN": "123456"}},
 		{"invalid pin", map[string]string{"PAYOUT_PROVIDER": "payaza", "PAYAZA_PUBLIC_KEY": "k", "PAYAZA_ACCOUNT_REFERENCE": "a", "PAYAZA_TRANSACTION_PIN": "12ab"}},

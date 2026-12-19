@@ -26,12 +26,14 @@ type Config struct {
 	PayoutProvider       string
 	PayazaPublicKey      string
 	PayazaTenantID       string
+	PayazaAuthScheme     string
 	PayazaAccountRef     string
 	PayazaTransactionPIN string
 	PayazaEnvironment    string
 	PayazaSenderName     string
 	PayazaSenderPhone    string
 	PayazaSenderAddress  string
+	FlutterwaveSecretKey string
 }
 
 // Load reads configuration from the process environment.
@@ -62,12 +64,14 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 		PayoutProvider:       strings.ToLower(strings.TrimSpace(getenv("PAYOUT_PROVIDER"))),
 		PayazaPublicKey:      strings.TrimSpace(getenv("PAYAZA_PUBLIC_KEY")),
 		PayazaTenantID:       strings.TrimSpace(getenv("PAYAZA_TENANT_ID")),
+		PayazaAuthScheme:     strings.ToLower(strings.TrimSpace(getenv("PAYAZA_AUTH_SCHEME"))),
 		PayazaAccountRef:     strings.TrimSpace(getenv("PAYAZA_ACCOUNT_REFERENCE")),
 		PayazaTransactionPIN: strings.TrimSpace(getenv("PAYAZA_TRANSACTION_PIN")),
 		PayazaEnvironment:    strings.ToLower(strings.TrimSpace(getenv("PAYAZA_ENVIRONMENT"))),
 		PayazaSenderName:     strings.TrimSpace(getenv("PAYAZA_SENDER_NAME")),
 		PayazaSenderPhone:    strings.TrimSpace(getenv("PAYAZA_SENDER_PHONE")),
 		PayazaSenderAddress:  strings.TrimSpace(getenv("PAYAZA_SENDER_ADDRESS")),
+		FlutterwaveSecretKey: strings.TrimSpace(getenv("FLUTTERWAVE_SECRET_KEY")),
 	}
 	if cfg.Port == "" {
 		cfg.Port = "8080"
@@ -80,6 +84,9 @@ func LoadFrom(getenv func(string) string) (Config, error) {
 	}
 	if cfg.PayazaEnvironment == "" {
 		cfg.PayazaEnvironment = "sandbox"
+	}
+	if cfg.PayazaAuthScheme == "" {
+		cfg.PayazaAuthScheme = "raw"
 	}
 
 	var missing []string
@@ -120,6 +127,9 @@ func validatePayout(cfg Config) error {
 		if cfg.PayazaPublicKey != "" || cfg.PayazaAccountRef != "" || cfg.PayazaTransactionPIN != "" {
 			return fmt.Errorf("set PAYOUT_PROVIDER=payaza to use the Payaza settings")
 		}
+		if cfg.FlutterwaveSecretKey != "" {
+			return fmt.Errorf("set PAYOUT_PROVIDER=flutterwave to use the Flutterwave key")
+		}
 		return nil
 	case "squad":
 		if cfg.SquadTestSecretKey == "" || cfg.SquadTestCustomerID == "" {
@@ -132,12 +142,19 @@ func validatePayout(cfg Config) error {
 		if cfg.PayazaEnvironment != "sandbox" && cfg.PayazaEnvironment != "live" {
 			return fmt.Errorf("PAYAZA_ENVIRONMENT must be sandbox or live")
 		}
+		if cfg.PayazaAuthScheme != "raw" && cfg.PayazaAuthScheme != "payaza" {
+			return fmt.Errorf("PAYAZA_AUTH_SCHEME must be raw or payaza")
+		}
 		if pin, err := strconv.Atoi(cfg.PayazaTransactionPIN); err != nil || pin <= 0 ||
 			len(cfg.PayazaTransactionPIN) < 4 || len(cfg.PayazaTransactionPIN) > 6 {
 			return fmt.Errorf("PAYAZA_TRANSACTION_PIN must be a 4-6 digit number")
 		}
+	case "flutterwave":
+		if cfg.FlutterwaveSecretKey == "" {
+			return fmt.Errorf("PAYOUT_PROVIDER=flutterwave requires FLUTTERWAVE_SECRET_KEY")
+		}
 	default:
-		return fmt.Errorf("PAYOUT_PROVIDER must be squad or payaza")
+		return fmt.Errorf("PAYOUT_PROVIDER must be squad, payaza or flutterwave")
 	}
 	return nil
 }

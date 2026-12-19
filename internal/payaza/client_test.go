@@ -22,12 +22,12 @@ func testConfig(baseURL string) Config {
 
 func TestSubmitSendsDocumentedPayload(t *testing.T) {
 	var body map[string]any
-	expectedAuth := "Payaza " + base64.StdEncoding.EncodeToString([]byte("public-key"))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/payout-receptor/payout" || r.Method != http.MethodPost {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
-		if r.Header.Get("Authorization") != expectedAuth || r.Header.Get("X-TenantID") != "test" {
+		// The endpoint examples use the raw public key in Authorization.
+		if r.Header.Get("Authorization") != "public-key" || r.Header.Get("X-TenantID") != "test" {
 			t.Errorf("headers = %v", r.Header)
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -120,6 +120,22 @@ func TestLiveTenantHeader(t *testing.T) {
 	defer server.Close()
 	config := testConfig(server.URL)
 	config.Environment = "live"
+	if _, err := NewClient(config).Submit(context.Background(), payout.TransferRequest{Reference: "r", AmountKobo: 1000}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPayazaAuthScheme(t *testing.T) {
+	expected := "Payaza " + base64.StdEncoding.EncodeToString([]byte("public-key"))
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != expected {
+			t.Errorf("authorization = %q, want %q", r.Header.Get("Authorization"), expected)
+		}
+		_, _ = w.Write([]byte(`{"response_content":{"response_status":"TRANSACTION_INITIATED"}}`))
+	}))
+	defer server.Close()
+	config := testConfig(server.URL)
+	config.AuthScheme = "payaza"
 	if _, err := NewClient(config).Submit(context.Background(), payout.TransferRequest{Reference: "r", AmountKobo: 1000}); err != nil {
 		t.Fatal(err)
 	}

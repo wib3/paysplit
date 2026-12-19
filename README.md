@@ -111,7 +111,7 @@ Use `failed_funds_available` to release a definitively failed reservation back t
 
 ## Beneficiary payouts
 
-Set `PAYOUT_PROVIDER=squad` or `PAYOUT_PROVIDER=payaza` to enable real transfers. Every reserved beneficiary allocation then gets one immutable payout instruction, and the pay-in and Run Now responses include the submitted attempts. The instruction is stored before the provider call, so a captured reference is never used to pay twice; a pending or unknown outcome keeps the reservation and is resolved by re-querying the stored reference.
+Set `PAYOUT_PROVIDER=squad`, `PAYOUT_PROVIDER=payaza` or `PAYOUT_PROVIDER=flutterwave` to enable real transfers. Every reserved beneficiary allocation then gets one immutable payout instruction, and the pay-in and Run Now responses include the submitted attempts. The instruction is stored before the provider call, so a captured reference is never used to pay twice; a pending or unknown outcome keeps the reservation and is resolved by re-querying the stored reference.
 
 - `POST /v1/payouts/{allocationID}` submits (or re-queries) the instruction.
 - `POST /v1/payouts/{allocationID}/reconcile` re-queries the provider.
@@ -119,7 +119,7 @@ Set `PAYOUT_PROVIDER=squad` or `PAYOUT_PROVIDER=payaza` to enable real transfers
 
 All three require the operator bearer token. A final success settles the reservation against provider funds; a definitive failure or reversal releases it back to salary. For Payaza, set `PAYAZA_PUBLIC_KEY`, `PAYAZA_ACCOUNT_REFERENCE` (from the dashboard account details), and `PAYAZA_TRANSACTION_PIN`, plus optionally `PAYAZA_ENVIRONMENT` (default `sandbox`) and the sender fields. The adapter follows Payaza's guides: a fixed `/live` base, `Authorization: Payaza <base64 public key>`, `X-TenantID` of `test` or `live`, and naira major-unit amounts. It maps the documented statuses conservatively: `NIP_SUCCESS` settles, `NIP_FAILURE` releases, and `TRANSACTION_INITIATED`, `NIP_PENDING` and `ESCROW_SUCCESS` stay pending for requery. The Squad adapter sends kobo and appends the merchant ID to the reference as Squad requires.
 
-Provider transfer contracts were implemented from their public documentation and exercised with HTTP fixtures; the live sandbox payout itself remains to be confirmed with real test credentials.
+For Flutterwave, set `FLUTTERWAVE_SECRET_KEY` (test or live). The adapter uses the v3 transfer endpoint with bearer auth, naira major-unit amounts, merchant references, and status lookup by reference; `NEW` and `PENDING` stay open, `SUCCESSFUL` settles, and `FAILED` releases. Provider transfer contracts were implemented from their public documentation and exercised with HTTP fixtures; the live sandbox payout itself remains to be confirmed with real test credentials.
 
 The [OpenAPI 3.1 file](docs/openapi.yaml) describes the HTTP endpoints.
 

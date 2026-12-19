@@ -39,6 +39,7 @@ type Client struct {
 type Config struct {
 	PublicKey        string
 	TenantID         string
+	AuthScheme       string
 	AccountReference string
 	PIN              int64
 	Environment      string
@@ -72,6 +73,10 @@ func NewClient(cfg Config) *Client {
 			tenant = "test"
 		}
 	}
+	authorization := cfg.PublicKey
+	if strings.EqualFold(cfg.AuthScheme, "payaza") {
+		authorization = "Payaza " + base64.StdEncoding.EncodeToString([]byte(cfg.PublicKey))
+	}
 	return &Client{
 		http: &http.Client{
 			Timeout: 15 * time.Second,
@@ -80,7 +85,7 @@ func NewClient(cfg Config) *Client {
 			},
 		},
 		baseURL:          base,
-		authorization:    "Payaza " + base64.StdEncoding.EncodeToString([]byte(cfg.PublicKey)),
+		authorization:    authorization,
 		tenant:           tenant,
 		accountReference: cfg.AccountReference,
 		pin:              cfg.PIN,

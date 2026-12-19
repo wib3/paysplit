@@ -36,9 +36,13 @@ services:
         sync: false
       - key: PAYOUT_PROVIDER
         sync: false
+      - key: FLUTTERWAVE_SECRET_KEY
+        sync: false
       - key: PAYAZA_PUBLIC_KEY
         sync: false
       - key: PAYAZA_TENANT_ID
+        sync: false
+      - key: PAYAZA_AUTH_SCHEME
         sync: false
       - key: PAYAZA_ACCOUNT_REFERENCE
         sync: false

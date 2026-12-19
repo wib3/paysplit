@@ -17,6 +17,7 @@ import (
 	"github.com/wib3/paysplit/internal/authn"
 	"github.com/wib3/paysplit/internal/config"
 	"github.com/wib3/paysplit/internal/destinations"
+	"github.com/wib3/paysplit/internal/flutterwave"
 	"github.com/wib3/paysplit/internal/httpapi"
 	"github.com/wib3/paysplit/internal/kyc"
 	"github.com/wib3/paysplit/internal/payaza"
@@ -106,6 +107,7 @@ func run() error {
 			client, provider = payaza.NewClient(payaza.Config{
 				PublicKey:        cfg.PayazaPublicKey,
 				TenantID:         cfg.PayazaTenantID,
+				AuthScheme:       cfg.PayazaAuthScheme,
 				AccountReference: cfg.PayazaAccountRef,
 				PIN:              pin,
 				Environment:      cfg.PayazaEnvironment,
@@ -113,8 +115,17 @@ func run() error {
 					Name: cfg.PayazaSenderName, Phone: cfg.PayazaSenderPhone, Address: cfg.PayazaSenderAddress,
 				},
 			}), "payaza"
+		case "flutterwave":
+			client, provider = flutterwave.NewClient(flutterwave.Config{
+				SecretKey: cfg.FlutterwaveSecretKey,
+			}), "flutterwave"
 		}
-		options.Product.Payout = payout.NewService(payoutStore, salaryStore, client, provider, cfg.DojahEnvironment, "ps")
+		referencePrefix := ""
+		if provider == "squad" {
+			// Squad requires the merchant ID to be appended to the reference.
+			referencePrefix = cfg.SquadTestCustomerID + "_"
+		}
+		options.Product.Payout = payout.NewService(payoutStore, salaryStore, client, provider, cfg.DojahEnvironment, referencePrefix)
 	}
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
